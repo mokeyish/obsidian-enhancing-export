@@ -1,6 +1,8 @@
 import export_templates from './export_templates';
 import { setPlatformValue, PlatformValue, renderTemplate, getPlatformValue } from './utils';
-import type { PropertyGridMeta } from './ui/components/PropertyGrid';
+import { listTemplates } from './templates';
+import * as path from 'path';
+import type { AnyPropertyGridControl, PropertyGridMeta } from './ui/components/PropertyGrid';
 
 /*
  * Variables
@@ -34,6 +36,7 @@ export interface Variables extends Record<string, unknown> {
   // now: new Date()
   metadata?: unknown;
   embedDirs: string;
+  mediaDir: string;
   options?: unknown;
   env?: Record<string, string>;
 }
@@ -54,6 +57,7 @@ export interface UniversalExportPluginSettings {
 
   lastExportDirectory?: PlatformValue<string>;
   lastExportType?: string;
+  lastExportOptions?: Record<string, Record<string, unknown>>; // options of the last export, by export type
 
   showExportProgressBar?: boolean;
 }
@@ -90,16 +94,9 @@ export interface CustomExportSetting extends CommonExportSetting {
 
 export type ExportSetting = PandocExportSetting | CustomExportSetting;
 
-export const PRESET_OPTIONS_META: PropertyGridMeta = {
-  'textemplate': {
-    title: 'Latex Template',
-    type: 'dropdown',
-    options: [
-      { name: 'None', value: null },
-      { name: 'Dissertation', value: 'dissertation.tex' },
-      { name: 'Academic Paper', value: 'neurips.tex' },
-    ],
-  },
+const PRESET_OPTIONS_META = {
+  'textemplate': { title: 'Latex Template', extensions: ['.tex', '.latex'], default: undefined as string | undefined },
+  'typsttemplate': { title: 'Typst Template', extensions: ['.typ'], default: 'neurips' },
 };
 
 export const DEFAULT_ENV = (() => {
@@ -158,16 +155,33 @@ export function createEnv(env: Record<string, string>, envVars?: Record<string, 
   return Object.fromEntries(Object.entries(env).map(([n, v]) => [n, renderTemplate(v, envVars)]));
 }
 
-export function finalizeOptionsMeta(meta?: OptionsMeta): PropertyGridMeta {
-  if (meta) {
-    return Object.fromEntries(
-      Object.entries(meta).map(([optionsName, optionsMetaOrPresetName]) => [
-        optionsName,
-        typeof optionsMetaOrPresetName === 'string'
-          ? PRESET_OPTIONS_META[optionsMetaOrPresetName.startsWith('preset:') ? optionsMetaOrPresetName.substring(7) : '']
-          : optionsMetaOrPresetName,
-      ])
-    );
-  }
-  return {};
+/** Build the options menu of an export type, preset to the last values, with the templates found in the two folders. */
+export function finalizeOptionsMeta(
+  meta: OptionsMeta | undefined,
+  includedDir: string,
+  userDir: string,
+  last: Record<string, unknown> = {}
+): PropertyGridMeta {
+  return Object.fromEntries(
+    Object.entries(meta ?? {}).map(([name, metaOrPreset]) => {
+      let control = metaOrPreset as AnyPropertyGridControl;
+      let value = last[name];
+      if (typeof metaOrPreset === 'string') {
+        const preset = PRESET_OPTIONS_META[metaOrPreset.substring('preset:'.length) as keyof typeof PRESET_OPTIONS_META];
+        const templates = listTemplates(includedDir, userDir, preset.extensions);
+        control = {
+          type: 'dropdown',
+          title: preset.title,
+          options: preset.default ? templates : [{ name: 'None', value: null }, ...templates],
+          default: templates.find(o => path.parse(o.value).name === preset.default)?.value,
+        };
+        if (typeof value === 'string') {
+          const file = path.win32.parse(value).name; // Compare names: the file can move between the two folders.
+          value = templates.find(o => path.win32.parse(o.value).name === file)?.value;
+        }
+      }
+      const known = name in last && (control.type !== 'dropdown' || control.options.some(o => o.value === value));
+      return [name, known ? ({ ...control, default: value } as AnyPropertyGridControl) : control];
+    })
+  );
 }

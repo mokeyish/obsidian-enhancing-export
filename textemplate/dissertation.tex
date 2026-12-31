@@ -72,7 +72,9 @@ $for(classoption)$
   $classoption$$sep$,
 $endfor$
   ,captions=tableheading
-]{$if(beamer)$$documentclass$$else$$if(book)$scrbook$else$scrartcl$endif$$endif$}
+]{$if(beamer)$$documentclass$$else$$if(book)$scrbook$elseif(has-chapters)$scrbook$else$scrartcl$endif$$endif$}
+% Author names, from "author" or from the "authors" list used by the paper templates
+\newcommand{\authornames}{$if(author)$$for(author)$$author$$sep$, $endfor$$else$$for(authors)$$if(authors.name)$$authors.name$$else$$authors$$endif$$sep$, $endfor$$endif$}
 $if(beamer)$
 $if(background-image)$
 \usebackgroundtemplate{%
@@ -262,11 +264,6 @@ $endif$
 }{}
 $if(indent)$
 $else$
-
-\usepackage{pgfpages} 
-\usepackage[export]{adjustbox}
-\usepackage{graphicx}
-\usepackage{ragged2e}
 \makeatletter
 \@ifundefined{KOMAClassName}{% if non-KOMA class
   \IfFileExists{parskip.sty}{%
@@ -340,7 +337,11 @@ $highlighting-macros$
 \usepackage{fvextra}
 \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,fontsize=$if(code-block-font-size)$$code-block-font-size$$else$\small$endif$,commandchars=\\\{\}}
 
+$else$
+\usepackage{fvextra}
 $endif$
+% Break long lines in code blocks without a language too
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines,fontsize=$if(code-block-font-size)$$code-block-font-size$$else$\small$endif$}
 $if(tables)$
 \usepackage{longtable,booktabs,array}
 $if(multirow)$
@@ -362,12 +363,39 @@ $else$
 % Allow footnotes in longtable head/foot
 \IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}
 \makesavenoteenv{longtable}
+% Do not number tables without a caption. pandoc 3.8+ asks for this itself,
+% through the counter "none".
+\newcounter{none}
+\makeatletter
+\let\numbered@longtable\longtable
+\let\endnumbered@longtable\endlongtable
+\RenewDocumentEnvironment{longtable}{O{} m}
+  {\def\start@longtable{\numbered@longtable[#1]{#2}}%
+   \@ifnextchar\caption{\start@longtable}{\def\LTcaptype{none}\start@longtable}}
+  {\endnumbered@longtable}
+\makeatother
 $endif$
 $endif$
 % add backlinks to footnote references, cf. https://tex.stackexchange.com/questions/302266/make-footnote-clickable-both-ways
 $if(footnotes-disable-backlinks)$
 $else$
 \usepackage{footnotebackref}
+$endif$
+$if(deferred-notes)$
+% Footnotes that pandoc moves out of tables and captions (pandoc 3.14+).
+\makeatletter
+\protected\def\pandocfootnotemark#1{\footnotemark{}%
+  \expandafter\xdef\csname pandoc@fn@#1\endcsname{%
+    \noexpand\pandoc@fnrestore
+    {\unexpanded\expandafter{\@thefnmark}}%
+    {\ifdefined\Hy@footnote@currentHref
+       \unexpanded\expandafter{\Hy@footnote@currentHref}\fi}}}
+\def\pandoc@fnrestore#1#2{%
+  \gdef\@thefnmark{#1}%
+  \ifdefined\Hy@footnote@currentHref\gdef\Hy@footnote@currentHref{#2}\fi}
+\newcommand\pandocfootnotetext[1]{%
+  \csname pandoc@fn@#1\endcsname\@footnotetext}
+\makeatother
 $endif$
 $if(graphics)$
 \usepackage{graphicx}
@@ -543,6 +571,8 @@ $if(title-meta)$
 $endif$
 $if(author-meta)$
   pdfauthor={$author-meta$},
+$elseif(authors)$
+  pdfauthor={\authornames},
 $endif$
 $if(lang)$
   pdflang={$lang$},
@@ -715,7 +745,7 @@ $if(beamer)$
 $else$
 \usepackage{titling}
 \title{$title$}
-\author{$for(author)$$author$$sep$, $endfor$}
+\author{\authornames}
 \date{$date$}
 $endif$
 
@@ -901,7 +931,7 @@ $else$
   \ihead*{$if(header-left)$$header-left$$else$$title$$endif$}
   \chead*{$if(header-center)$$header-center$$else$$endif$}
   \ohead*{$if(header-right)$$header-right$$else$$date$$endif$}
-  \ifoot*{$if(footer-left)$$footer-left$$else$$for(author)$$author$$sep$, $endfor$$endif$}
+  \ifoot*{$if(footer-left)$$footer-left$$else$\authornames$endif$}
   \cfoot*{$if(footer-center)$$footer-center$$else$$endif$}
   \ofoot*{$if(footer-right)$$footer-right$$else$\thepage$endif$}
   \addtokomafont{pageheadfoot}{\upshape}
@@ -935,6 +965,11 @@ $endif$
 \usepackage{graphicx}
 \usepackage{ragged2e}
 
+
+% scrbook has no abstract environment
+\makeatletter
+\@ifundefined{abstract}{\newenvironment{abstract}{\small\quotation}{\endquotation}}{}
+\makeatother
 
 \begin{document}
 
@@ -984,7 +1019,7 @@ $if(titlepage-background)$
   {\Large \textsf{$subtitle$}}
   $endif$
   \vskip 2em
-  \noindent {\Large \textit{$for(author)$$author$$sep$, $endfor$} \vskip 0.6em \textsf{$date$}}
+  \noindent {\Large \textit{\authornames} \vskip 0.6em \textsf{$date$}}
   \vfill
 }
 $else$
@@ -1004,7 +1039,7 @@ $else$
   {\Large \textsf{$subtitle$}}
   $endif$
   \vskip 2em
-  \noindent {\Large \textit{$for(author)$$author$$sep$, $endfor$}}
+  \noindent {\Large \textit{\authornames}}
   \vfill
   \end{center}
 }
@@ -1013,7 +1048,12 @@ $endif$
 $if(titlepage-logo)$
 \noindent
 \begin{center}
-\includegraphics[width=$if(logo-width)$$logo-width$$else$35mm$endif$]{$titlepage-logo$}
+% The logo is a file name, or an embedded image such as ![[logo.png]]
+\newcommand{\logowidth}{$if(logo-width)$$logo-width$$else$35mm$endif$}
+\makeatletter
+\expanded{\noexpand\in@{\detokenize{\includegraphics}}{\detokenize{$titlepage-logo$}}}%
+\ifin@\resizebox{\logowidth}{!}{$titlepage-logo$}\else\includegraphics[width=\logowidth]{$titlepage-logo$}\fi
+\makeatother
 \end{center}
 $endif$
 $if(text1)$
@@ -1050,13 +1090,8 @@ $endif$
 %% end titlepage
 %%
 
-$if(has-frontmatter)$
-\frontmatter
-\frame{\titlepage}
-% don't generate the default title
-% $else$
-% \maketitle
-\pagenumbering{Roman} % set the numbering style to lowercase letter
+\ifdefined\chapter\frontmatter\fi
+\pagenumbering{Roman} % set the numbering style to uppercase Roman
 
 \begin{center}
  {\LARGE \textbf{\textsf{Abstract}}}
@@ -1073,7 +1108,7 @@ $if(has-frontmatter)$
   title: "Your Title" 
   abstract: "your abstract here"
   author: Leonardo V. Castorina, Another 1, Another 2
-  titlepage-logo: /absolute/path/to/logo.pdf
+  titlepage-logo: "![](logo.png)"
   acknowledgements: "I would like to thank my dog Data."
   declaration: "I declare that this thesis was composed by myself."
   ---
@@ -1085,7 +1120,7 @@ $if(has-frontmatter)$
   $endif$
 \end{justify}
 \end{abstract}
-\pagebreak
+\newpage
 
 
 $if(acknowledgements)$
@@ -1098,7 +1133,7 @@ $if(acknowledgements)$
 $acknowledgements$
 \end{justify}
 \end{abstract}
-\pagebreak
+\newpage
 
 $endif$
 
@@ -1110,16 +1145,16 @@ $if(declaration)$
 \begin{abstract}
 \begin{justify}
   $declaration$ \par
-   \vspace{1in}\raggedleft({\em $author$\/})
+   \vspace{1in}\raggedleft({\em \authornames\/})
 \end{justify}
 \end{abstract}
-\pagebreak
+\newpage
 
 
 
 $endif$
-\pagenumbering{arabic} % set the numbering style to lowercase letter
-\setcounter{page}{0} % Set the page counter to 3
+\pagenumbering{arabic} % set the numbering style to arabic
+\setcounter{page}{0} % the table of contents is page 0, so that the text starts on page 1
 
 
 $if(first-chapter)$
@@ -1133,8 +1168,7 @@ $include-before$
 $endfor$
 $if(no-toc)$
 $else$
-\renewcommand*\contentsname{$toc-title$}
-\renewcommand*\contentsname{Table of Contents}
+\renewcommand*\contentsname{$if(toc-title)$$toc-title$$else$Table of Contents$endif$}
 $endif$
 $if(beamer)$
 \begin{frame}[allowframebreaks]
@@ -1154,7 +1188,6 @@ $endif$
 \newpage
 }
 $endif$
-$endif$
 $if(lof)$
 \listoffigures
 $endif$
@@ -1164,14 +1197,10 @@ $endif$
 $if(linestretch)$
 \setstretch{$linestretch$}
 $endif$
-$if(has-frontmatter)$
-\mainmatter
-$endif$
+\ifdefined\chapter\mainmatter\fi
 $body$
 
-$if(has-frontmatter)$
-\backmatter
-$endif$
+\ifdefined\chapter\backmatter\fi
 $if(natbib)$
 $if(bibliography)$
 $if(biblio-title)$

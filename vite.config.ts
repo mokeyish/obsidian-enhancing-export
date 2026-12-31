@@ -41,7 +41,8 @@ export default defineConfig(async ({ mode }) => {
       loader({
         '.lua': 'binary',
         '.tex': 'binary',
-        '.sty': 'binary'
+        '.sty': 'binary',
+        '.typ': 'binary'
       }), // src/resources.ts
       prod ? undefined : inject(['src/hmr.ts']),
     ],

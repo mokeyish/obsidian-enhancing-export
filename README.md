@@ -33,6 +33,19 @@ Where `Markdown`,`Markdown (Hugo)`,`HTML` will export and its media resource tog
 
 2. Search `obsidian-enhancing-export` in the community plugins of obsidian, and install it.
 
+## PDF templates
+
+Choose the type `PDF` (needs LaTeX) or `PDF (Typst)` (needs [Typst](https://github.com/typst/typst#installation)), and then choose a template in the export dialog. The plugin remembers the template for each type, also for `Export with Previous`.
+
+To add your own templates, put the `.tex`, `.latex` or `.typ` files in the template folder of `pandoc`:
+
+- macOS and Linux: `~/.local/share/pandoc/templates`
+- Windows: `%APPDATA%\pandoc\templates`
+
+A file there replaces the included template with the same name. The plugin never changes this folder.
+
+The included templates and their options are described in [obsidian-pandoc-templates](https://github.com/universvm/obsidian-pandoc-templates).
+
 ## Customize export commands
 
 You can customize your export command by yourself, click `add` in the plugin setting view and then choose template `custom` to add new custom configuration.
@@ -54,6 +67,7 @@ You can use `${variables}` in custom export command, their values are:
 | `${vaultDir}`             | The obsidian current vaultDir.                               |
 | `${attachmentFolderPath}` | The `attachmentFolderPath` of Obsidian.                      |
 | `${embedDirs}` 			| String containing directories of embedded files for use with --resource-path argument e.g. --resource-path=`${embedDirs}`    |
+| `${mediaDir}`             | Temporary folder for `--extract-media`. The plugin deletes it after the export. |
 | Others variables          | You can use `keyword: value` in [YAML Front Matter](https://jekyllrb.com/docs/front-matter/), then use `${metadata.keyword}` |
 
 ## Related resources

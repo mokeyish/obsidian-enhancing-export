@@ -115,7 +115,7 @@ export const DropDown = (props: {
   onChange?: (value: string, index: number) => void
 }) => {
   return <>
-    <select class="dropdown" onChange={(e) => props.onChange?.(e.target.value, e.target.selectedIndex)} autofocus={true}>
+    <select class="dropdown" onChange={(e) => props.onChange?.(props.options[e.target.selectedIndex].value, e.target.selectedIndex)} autofocus={true}>
       <For each={props.options}>
         {(item) => <option value={item.value} selected={item.value === props.selected}>{item.name ?? item.value}</option>}
       </For>

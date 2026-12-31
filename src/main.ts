@@ -1,7 +1,9 @@
 import { App, Menu, Plugin, PluginManifest, TFile, Notice, debounce } from 'obsidian';
-import { UniversalExportPluginSettings, ExportSetting, DEFAULT_SETTINGS, DEFAULT_ENV } from './settings';
+import { UniversalExportPluginSettings, ExportSetting, DEFAULT_SETTINGS, DEFAULT_ENV, finalizeOptionsMeta } from './settings';
 // import { ExportSettingTab, ExportDialog } from './ui/legacy';
 import { ExportSettingTab, ExportDialog } from './ui';
+import { createDefaultObject, PropertyGridMeta } from './ui/components/PropertyGrid';
+import { getUserTemplateDir } from './templates';
 import { exportToOo } from './exporto0o';
 import { getPlatformValue, PlatformKey } from './utils';
 import lang, { Lang } from './lang';
@@ -50,7 +52,8 @@ export default class UniversalExportPlugin extends Plugin {
           if (this.settings.lastExportType && this.settings.lastExportDirectory) {
             const setting = this.settings.items.find(s => s.name === this.settings.lastExportType);
             if (setting) {
-              await exportToOo(this, file, getPlatformValue(this.settings.lastExportDirectory), undefined, setting);
+              const options = createDefaultObject(this.getOptionsMeta(setting));
+              await exportToOo(this, file, getPlatformValue(this.settings.lastExportDirectory), undefined, setting, undefined, options);
               return;
             }
           }
@@ -81,6 +84,12 @@ export default class UniversalExportPlugin extends Plugin {
     if (import.meta.env.DEV) {
       window.hmr && window.hmr(this);
     }
+  }
+
+  /** Return the options menu of an export type, preset to the options of its last export. */
+  public getOptionsMeta(setting: ExportSetting): PropertyGridMeta {
+    const includedDir = `${this.app.vault.adapter.getBasePath()}/${this.manifest.dir}/textemplate`;
+    return finalizeOptionsMeta(setting.optionsMeta, includedDir, getUserTemplateDir(), this.settings.lastExportOptions?.[setting.name]);
   }
 
   public async resetSettings(): Promise<void> {

@@ -1,0 +1,292 @@
+// Pandoc template for Typst: ACM conferences (sigconf, two columns)
+// Layout: after the sigconf format of acmart.cls.
+//
+// Set this in the note's properties if you need it:
+//   submission: true   anonymous version with line numbers for review
+// Set country (and city) on each author, as ACM requires them.
+#let column-count = 2
+#let column-width = 3.33in
+
+// ---- pandoc support (identical in every Typst template) ----------------------
+// Read the note's properties, and style what pandoc writes for the body.
+#let to-string(it) = {
+  if it == none { "" } else if type(it) == str { it } else if it == [ ] { " " } else if it.has("text") { to-string(it.text) } else if it.has("children") { it.children.map(to-string).join("", default: "") } else if it.has("body") { to-string(it.body) } else if it.func() == smartquote { if it.double { "\"" } else { "'" } } else { "" }
+}
+#let filled(it) = to-string(it).trim() != ""
+#let title = [$if(title)$$title$$else$Set the title in the note's properties$endif$]
+#let abstract = [$abstract$]
+#let keywords = ($for(keywords)$[$keywords$], $endfor$)
+#let submission = $if(submission)$true$else$false$endif$
+#let final = $if(final)$true$else$false$endif$
+
+// Authors. Each distinct affiliation gets one number.
+#let authors = (
+$for(authors)$
+  (
+    name: [$if(authors.name)$$authors.name$$else$$authors$$endif$],
+    lines: ([$authors.affiliation$], [$authors.institution$], [$authors.address$]).filter(filled),
+    place: ([$authors.city$], [$authors.country$]).filter(filled),
+    email: [$authors.email$],
+    corresponding: $if(authors.corresponding)$true$else$false$endif$,
+  ),
+$endfor$
+$if(authors)$
+$else$
+$for(author)$
+  (
+    name: [$if(author.name)$$author.name$$else$$author$$endif$],
+    lines: ([$author.affiliation$], [$author.institution$], [$author.address$]).filter(filled),
+    place: ([$author.city$], [$author.country$]).filter(filled),
+    email: [$author.email$],
+    corresponding: $if(author.corresponding)$true$else$false$endif$,
+  ),
+$endfor$
+$endif$
+)
+#let affiliations = ()
+#for author in authors {
+  let affiliation = author.lines.join[, ]
+  if affiliation != none and affiliation not in affiliations { affiliations.push(affiliation) }
+}
+// The number of an author's affiliation, or none.
+#let affiliation-number(author) = {
+  let index = affiliations.position(it => it == author.lines.join[, ])
+  if index != none { index + 1 }
+}
+// The authors marked as corresponding, or else the first one.
+#let contacts = {
+  let marked = authors.filter(author => author.corresponding)
+  (if marked.len() > 0 { marked } else { authors.slice(0, calc.min(1, authors.len())) }).filter(author => filled(author.email))
+}
+#let email(author) = link("mailto:" + to-string(author.email), to-string(author.email))
+// All names on one line. mark: what to set after a name, from its affiliation number.
+#let author-line(mark: author => none, sep: [, ], last: [ and ]) = {
+  authors.map(author => box(author.name + mark(author))).join(sep, last: if authors.len() > 1 { last })
+}
+// The names with affiliations below, in rows of at most n columns.
+#let author-grid(n, cell, gutter: 1fr, row-gutter: 1.5em, align: center) = {
+  set par(justify: false)
+  for row in authors.chunks(n) {
+    block(above: 0pt, below: row-gutter, width: 100%, std.align(align, grid(
+      columns: if gutter == 1fr { (1fr,) * row.len() } else { row.len() },
+      column-gutter: if gutter == 1fr { 1em } else { gutter },
+      align: align,
+      ..row.map(cell),
+    )))
+  }
+}
+
+#set document(title: title, author: if submission { () } else { authors.map(author => to-string(author.name)) }, keywords: keywords.map(to-string))
+#set text(lang: "$if(lang)$$lang$$else$en$endif$")
+$if(region)$
+#set text(region: "$region$")
+$endif$
+#set par(justify: true)
+$if(smart)$
+$else$
+#set smartquote(enabled: false)
+$endif$
+#let small-caps(it) = {
+  show regex("\p{Ll}+"): lower => text(size: 0.8em, upper(lower))
+  it
+}
+#let horizontalrule = line(start: (25%, 0%), end: (75%, 0%), stroke: 0.5pt)
+#let divider = if "divider" in dictionary(std) { std.divider } else { () => horizontalrule }
+#show terms: set par(first-line-indent: 0pt)
+#show terms: it => for item in it.children {
+  block(inset: (left: 1.5em))[#h(-1.5em)#strong(item.term) #h(0.5em) #item.description]
+}
+#show raw.where(block: true): set par(justify: false)
+#show raw.where(block: true): set block(above: 1.2em, below: 1.2em)
+#show quote.where(block: true): set block(above: 1.2em, below: 1.2em)
+#show regex("[☐☒]"): set text(font: "DejaVu Sans Mono")
+$if(highlighting-definitions)$
+$highlighting-definitions$
+$endif$
+
+// Typst 0.14 renamed math symbols. pandoc 3.7 writes the old names, so keep both.
+#let times = std.symbol("×", ("big", "⨉"), ("o", "⊗"), ("o.l", "⨴"), ("o.r", "⨵"), ("o.hat", "⨶"), ("o.big", "⨂"), ("div", "⋇"), ("three.l", "⋋"), ("three.r", "⋌"), ("l", "⋉"), ("r", "⋊"), ("square", "⊠"), ("triangle", "⨻"), ("circle", "⊗"), ("circle.big", "⨂"))
+#let minus = std.symbol("−", ("o", "⊖"), ("dot", "∸"), ("plus", "∓"), ("square", "⊟"), ("tilde", "≂"), ("triangle", "⨺"), ("circle", "⊖"))
+#let dot = std.symbol(("op", "⋅"), ("basic", "\u{2e}"), ("c", "·"), ("o", "⊙"), ("o.big", "⨀"), ("square", "⊡"), ("double", "¨"), ("triple", "\u{20db}"), ("quad", "\u{20dc}"), ("circle", "⊙"), ("circle.big", "⨀"))
+#let div = std.symbol("÷", ("o", "⨸"), ("slanted.o", "⦼"), ("circle", "⨸"))
+#let ast = std.symbol(("op", "∗"), ("op.o", "⊛"), ("basic", "*\u{fe0e}"), ("low", "⁎"), ("double", "⁑"), ("triple", "⁂"), ("square", "⧆"), ("circle", "⊛"))
+#let angle = std.symbol("∠", ("acute", "⦟"), ("arc", "∡"), ("arc.rev", "⦛"), ("azimuth", "⍼"), ("obtuse", "⦦"), ("rev", "⦣"), ("right", "∟"), ("right.rev", "⯾"), ("right.arc", "⊾"), ("right.dot", "⦝"), ("right.square", "⦜"), ("s", "⦞"), ("spatial", "⟀"), ("spheric", "∢"), ("spheric.rev", "⦠"), ("spheric.t", "⦡"), ("l", "⟨"), ("r", "⟩"), ("l.double", "⟪"), ("r.double", "⟫"))
+#let bracket = std.symbol(("l", "["), ("l.tick.t", "⦍"), ("l.tick.b", "⦏"), ("l.stroked", "⟦"), ("r", "]"), ("r.tick.t", "⦐"), ("r.tick.b", "⦎"), ("r.stroked", "⟧"), ("t", "⎴"), ("b", "⎵"), ("l.double", "⟦"), ("r.double", "⟧"))
+#let planck = std.symbol("ħ", ("reduce", "ℏ"))
+#let sect = std.symbol("∩", ("serif", "∩\u{fe00}"), ("and", "⩄"), ("big", "⋂"), ("dot", "⩀"), ("double", "⋒"), ("sq", "⊓"), ("sq.serif", "⊓\u{fe00}"), ("sq.big", "⨅"), ("sq.double", "⩎"))
+
+// A heading with its number, set apart by a gap.
+#let numbered-heading(it, gap: 0.8em, body: it => it) = block(sticky: true, {
+  if it.numbering != none {
+    counter(heading).display(it.numbering)
+    h(gap)
+  }
+  body(it.body)
+})
+#let run-in(body) = body + h(0.6em, weak: true)
+#let today = datetime.today().display("[month repr:long] [day padding:none], [year]")
+
+// Title area: across all columns of the first page.
+#let title-area(clearance: 1.5em, body) = {
+  let body = { set par(justify: false); body }
+  if column-count == 1 { body + v(clearance, weak: true) } else {
+    place(top, float: true, scope: "parent", clearance: clearance, block(width: 100%, body))
+  }
+}
+
+// Tables: rules above and below, and columns as wide as their content.
+#set table(inset: (x: 5pt, y: 3pt), stroke: none)
+#set table.hline(stroke: 0.5pt)
+#show table: set par(justify: false, first-line-indent: 0pt, leading: 0.5em)
+#show table: it => {
+  if type(it.columns) == array and it.columns.any(width => type(width) == ratio) {
+    let (children, columns, ..rest) = it.fields()
+    let _ = rest.remove("label", default: none)
+    table(columns: columns.len(), ..rest, ..children)
+  } else {
+    block(stroke: (y: 0.8pt), breakable: true, it)
+  }
+}
+#show figure.where(kind: table): set figure.caption(position: top)
+#show figure.where(caption: none): set figure(numbering: none)
+// pandoc-crossref puts a table with a label in a block. Take it out, to center and place it.
+#show block: it => {
+  let label = it.at("label", default: none)
+  if label != none and str(label).starts-with("tbl:") { it.body } else { it }
+}
+// Only a table longer than half a page may break. In two columns, a table with many
+// columns goes across the page.
+#show figure.where(kind: table): it => context {
+  let inner = it.body
+  while inner.has("body") { inner = inner.body }
+  if inner.func() != table { return it }
+  let count = if type(inner.columns) == array { inner.columns.len() } else { inner.columns }
+  let natural = table(columns: count, align: inner.align, ..inner.children)
+  let height = measure(natural, width: column-width).height
+  set block(breakable: height > 0.5 * page.height)
+  if column-count > 1 and (count > 4 or measure(natural).width > 1.2 * column-width) and height < 0.8 * page.height {
+    // Not at the top of the first page, because the title is there.
+    place(if here().page() == 1 { bottom } else { auto }, float: true, scope: "parent", clearance: 1.5em, it)
+  } else { it }
+}
+
+// Captions. pandoc-crossref writes "Figure 1: " in front of the caption, so take it off.
+#let caption-parts(it) = {
+  let number = if it.numbering != none { it.counter.display(it.numbering) }
+  let children = if it.body.has("children") { it.body.children } else { (it.body,) }
+  let head = ""
+  for (index, child) in children.enumerate() {
+    if index > 5 { break }
+    head += to-string(child)
+    let found = head.match(regex("^\s*(Figure|Fig|Table|Tab|Tbl|" + to-string(it.supplement) + ")\.?[\s\u{a0}]*([\w.]+):\s*"))
+    if found != none and (found.end < head.len() or index + 1 == children.len()) {
+      return (number: found.captures.at(1), body: head.slice(found.end) + children.slice(index + 1).join())
+    }
+  }
+  (number: number, body: it.body)
+}
+#let caption-style(label: it => it, sep: [: ], body: it => it) = it => {
+  let parts = caption-parts(it)
+  if parts.number == none { return body(parts.body) }
+  label[#it.supplement~#parts.number#sep] + body(parts.body)
+}
+
+// Citations made by citeproc, and citations that nobody resolved.
+#show <refs>: set par(first-line-indent: 0pt, hanging-indent: $if(csl-hanging-indent)$$csl-hanging-indent$$else$1.5em$endif$$if(csl-entry-spacing)$, spacing: $csl-entry-spacing$$endif$)
+#let native-bibliography = $if(citations)$$if(bibliography)$true$else$false$endif$$else$false$endif$
+// Without pandoc-crossref, @fig:one arrives here as a citation. Point it at the figure.
+#let resolve(key, otherwise) = context {
+  let found = query(key)
+  if found.len() > 0 and found.first().func() == figure and found.first().numbering != none {
+    let it = found.first()
+    link(it.location())[#it.supplement~#numbering(it.numbering, ..it.counter.at(it.location()))]
+  } else if found.len() > 0 and found.first().func() == heading {
+    link(found.first().location(), found.first().body)
+  } else if native-bibliography and str(key).match(regex("^(fig|tbl|eq|sec|lst):")) == none { otherwise } else [*\[#str(key)?\]*]
+}
+#show cite: it => resolve(it.key, it)
+#show ref: it => resolve(it.target, it)
+// Fonts that macOS and Windows have. Typst ships the second one, for Linux.
+#let serif-font = ("Times New Roman", "Libertinus Serif")
+#let sans-font = ("Arial", "Libertinus Serif")
+#let link-blue = rgb(0, 0, 128)
+// ---- end of pandoc support ----------------------------------------------------
+
+
+#set page(paper: "us-letter", columns: 2, margin: (x: 54pt, top: 77pt, bottom: 73pt), header: context if here().page() > 1 {
+  set text(font: sans-font, size: 7pt)
+  let names = if submission [Anon.] else if authors.len() > 2 [#authors.first().name et al.] else { authors.map(author => author.name).join[ and ] }
+  if calc.odd(here().page()) [$if(running-title)$$running-title$$else$#title$endif$#h(1fr)] else [#h(1fr)$if(running-authors)$#if submission { names } else [$running-authors$]$else$#names$endif$]
+}, footer: context align(center, text(size: 8pt, counter(page).display())))
+#set columns(gutter: 24pt)
+#set text(font: "Libertinus Serif", size: 9pt)
+#set par(leading: 0.56em, spacing: 0.56em, first-line-indent: 1em)
+#set heading(numbering: "1.1")
+#show heading: it => numbered-heading(it, gap: 1em)
+#show heading: set text(font: sans-font, size: 9pt)
+#show heading: set block(above: 1.2em, below: 0.6em)
+#show heading.where(level: 1): set text(size: 10pt)
+#show heading.where(level: 2): set text(size: 10pt)
+#show figure: set block(above: 1.5em, below: 1.5em)
+#show figure.caption: set text(weight: "bold")
+#show figure.caption: caption-style()
+#show figure.where(kind: table): set text(size: 8pt)
+#show <refs>: set text(size: 7.5pt)
+#set bibliography(style: "association-for-computing-machinery")
+#let unnumbered(body) = heading(level: 1, numbering: none, outlined: false, body)
+
+#title-area(clearance: 0.2in, align(center)[
+  #text(font: sans-font, size: 17pt, weight: "bold", title)
+  #v(0.15in)
+  #if submission [
+    #text(size: 12pt)[Anonymous Author(s)]
+  ] else {
+    author-grid(3, author => [
+      #text(size: 12pt, author.name)
+      #if filled(author.email) [\ #to-string(author.email)]
+      #let place = if author.place.len() > 0 { author.lines.slice(0, calc.min(2, author.lines.len())) + (author.place.join[, ],) } else { author.lines }
+      #place.map(it => [\ #it]).join()
+    ])
+  }
+])
+$if(submission)$
+#set par.line(numbering: it => text(size: 6pt, fill: red, str(it)))
+$endif$
+#if filled(abstract) [
+  #unnumbered[Abstract]
+  #abstract
+]
+#if keywords.len() > 0 [
+  #unnumbered[Keywords]
+  #keywords.join[, ]
+]
+
+$if(mainfont)$
+#set text(font: "$mainfont$")
+$endif$
+$for(header-includes)$
+$header-includes$
+$endfor$
+$for(include-before)$
+$include-before$
+$endfor$
+$if(toc)$
+#outline(depth: $toc-depth$)
+$endif$
+
+$body$
+
+$if(citations)$
+$if(bibliography)$
+$for(nocite-ids)$
+#cite(label("${it}"), form: none)
+$endfor$
+$if(csl)$
+#set bibliography(style: "$csl$")
+$endif$
+#bibliography(($for(bibliography)$"$bibliography$", $endfor$)$if(reference-section-title)$, title: [$reference-section-title$]$endif$)
+$endif$
+$endif$
+$for(include-after)$
+$include-after$
+$endfor$

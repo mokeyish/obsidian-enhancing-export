@@ -65,6 +65,18 @@ export default {
     },
     extension: '.pdf',
   },
+  'PDF (Typst)': {
+    name: 'PDF (Typst)',
+    type: 'pandoc',
+    // pandoc does not look for images in the resource path for Typst, so extract them first.
+    arguments:
+      '-f ${fromFormat} --resource-path="${currentDir}" --resource-path="${attachmentFolderPath}" ${ embedDirs ? `--resource-path="${embedDirs}"` : ` ` } ${ options.typsttemplate ? `--resource-path="${pluginDir}/textemplate" --template="${options.typsttemplate}"` : ` ` } --extract-media="${mediaDir}" -o "${outputPath}" -t pdf',
+    customArguments: '--pdf-engine=typst --pdf-engine-opt=--root=/',
+    optionsMeta: {
+      'typsttemplate': 'preset:typsttemplate', // reference from `PresetOptionsMeta` in `src/settings.ts`
+    },
+    extension: '.pdf',
+  },
   'Word (.docx)': {
     name: 'Word (.docx)',
     type: 'pandoc',

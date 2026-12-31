@@ -45,7 +45,8 @@ export function strTpl(strings: TemplateStringsArray, ...keys: number[]): (...va
   };
 }
 
-export function exec(cmd: string, options?: ExecOptions): Promise<string> {
+/** Run a command. It fails only on an error code, because pandoc also writes warnings to stderr. */
+export function exec(cmd: string, options?: ExecOptions, onWarning?: (warning: string) => void): Promise<string> {
   options = options ?? {};
   return new Promise((resolve, reject) => {
     node_exec(cmd, options, (error, stdout, stderr) => {
@@ -54,10 +55,9 @@ export function exec(cmd: string, options?: ExecOptions): Promise<string> {
         console.error(stdout, error);
         return;
       }
-      if (stderr && stderr !== '') {
-        reject(stderr);
-        console.error(stdout, error);
-        return;
+      if (stderr) {
+        console.warn(stderr);
+        onWarning?.(stderr);
       }
       if (stdout?.trim().length === 0 && '1' === localStorage.getItem('debug-plugin')) {
         console.log(stdout);

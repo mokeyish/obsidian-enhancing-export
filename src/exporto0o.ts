@@ -1,5 +1,6 @@
 import * as ct from 'electron';
 import * as fs from 'fs';
+import * as os from 'os';
 import process from 'process';
 import path from 'path';
 import argsParser from 'yargs-parser';
@@ -104,6 +105,7 @@ export async function exportToOo(
   }
   targetDirArray = [...new Set(targetDirArray)];
   const embedDirs = targetDirArray.join(path.delimiter);
+  const mediaDir = path.join(os.tmpdir(), `${manifest.id}-${Date.now()}`);
 
   const variables: Variables = {
     pluginDir,
@@ -123,6 +125,7 @@ export async function exportToOo(
     // now: new Date()
     metadata: frontMatter,
     embedDirs,
+    mediaDir,
     options,
     fromFormat: app.vault.config.useMarkdownLinks ? 'markdown' : 'markdown+wikilinks_title_after_pipe',
   };
@@ -189,6 +192,7 @@ export async function exportToOo(
       'attachmentFolderPath',
       'vaultDir',
       'embedDirs',
+      'mediaDir',
     ];
 
     for (const pathKey of pathKeys) {
@@ -221,7 +225,7 @@ export async function exportToOo(
       cmd,
       options: { cwd: variables.currentDir, env },
     });
-    await exec(cmd, { cwd: variables.currentDir, env });
+    await exec(cmd, { cwd: variables.currentDir, env }, warning => new Notice(warning, 10000));
     progressBarHide?.();
 
     const next = async () => {
@@ -253,5 +257,7 @@ export async function exportToOo(
     progressBarHide?.();
     new MessageBox(app, lang.exportErrorOutputMessage(cmd, err)).open();
     onFailure && onFailure();
+  } finally {
+    fs.rmSync(mediaDir, { recursive: true, force: true });
   }
 }
