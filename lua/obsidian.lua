@@ -1,4 +1,7 @@
 -- Print what Obsidian writes in its own way, such as %%comments%%, callouts, widths and [[#Heading]], as Obsidian shows it.
+-- Make %w match only ASCII. In some languages it also matches single bytes of other letters.
+os.setlocale('C', 'ctype')
+
 local stringify = pandoc.utils.stringify
 local LATEX, TYPST = FORMAT == 'latex', FORMAT == 'typst'
 

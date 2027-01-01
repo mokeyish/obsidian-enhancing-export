@@ -14,11 +14,11 @@ const embedsFile = (embeds: object) => {
   writeFileSync(file, JSON.stringify(embeds));
   return file;
 };
-const convert = (format: string, note: string, args = '', embeds?: object) =>
+const convert = (format: string, note: string, args = '', embeds?: object, env: Record<string, string> = {}) =>
   exec(`pandoc ${args} --resource-path=./markdowns/vault -L ../lua/obsidian.lua -f ${FORMAT} -t ${format} --wrap=none`, {
     lineSeparator: '\n',
     input: note,
-    env: embeds ? { OBSIDIAN_EMBEDS: embedsFile(embeds) } : {},
+    env: embeds ? { ...env, OBSIDIAN_EMBEDS: embedsFile(embeds) } : env,
   });
 let latex: string;
 let typst: string;
@@ -375,8 +375,12 @@ test('the label of an equation in Typst is never the one of a heading', async ()
   expect(typ).toMatch(/See #link\(<eq:loss>\)\[.*\] and #link\(<eq:loss>\)\[Equation/);
 });
 
+// With this language, macOS counts some bytes of other letters as letters. Windows always does.
+const LANGUAGE = { LC_ALL: 'en_US.UTF-8' };
+
 test.each(['Navier–Stokes', 'eq:a→b', 'eq:α', ':a', ''])('Typst can read the label %j', async label => {
-  const typ = await convert('typst', `$$ a \\label{${label}} $$\n\nSee \\eqref{${label}}.`, '-M resolve-references=true');
+  const note = `$$ a \\label{${label}} $$\n\nSee \\eqref{${label}}.`;
+  const typ = await convert('typst', note, '-M resolve-references=true', undefined, LANGUAGE);
   const id = typ.match(/<([^>]*)>\]$/m)[1];
   expect(id).toMatch(/^[a-zA-Z0-9][\w:.-]*$/);
   expect(typ).toContain(`See #link(<${id}>)`);
