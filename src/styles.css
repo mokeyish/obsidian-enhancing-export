@@ -50,10 +50,32 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
   gap: var(--size-4-2);
-  max-height: 350px;
+  padding: 2px;
+}
+
+.ex-gallery-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+}
+
+.ex-gallery-groups {
+  max-height: 420px;
   overflow: auto;
   margin-top: var(--size-4-2);
-  padding: 2px;
+}
+
+.ex-gallery-title {
+  margin: var(--size-4-2) 0 var(--size-4-1);
+  font-weight: var(--font-semibold);
+}
+
+.ex-logo {
+  height: 32px;
+  max-width: 64px;
+  object-fit: contain;
+  background: white;
 }
 
 .ex-gallery-grid button {

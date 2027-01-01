@@ -1,24 +1,33 @@
 import { remote } from 'electron';
 import * as path from 'path';
-import { For, Match, Switch } from 'solid-js';
+import { Platform } from 'obsidian';
+import { For, Match, Show, Switch } from 'solid-js';
 import type { Lang } from '../../lang';
-import { PaperOption, Values, optionKeys, selectedChoice } from '../../paper';
+import { PaperContext, PaperOption, Values, findLogo, isUrl, linkedFile, optionKeys, selectedChoice } from '../../paper';
 import Setting, { Segmented, Text, Toggle } from './Setting';
 
 /** Show the options of a template. The values can come from the note, from the last export or from the user. */
 export default (props: {
   options: PaperOption[],
   values: Values,
-  note: Values,
+  context: PaperContext,
   vaultDir: string,
   lang: Lang['paper'],
   onChange: (values: Values) => void
 }) => {
   const info = (option: PaperOption) => {
-    const fromNote = optionKeys(option).some(k => k in props.note && props.note[k] === props.values[k]);
+    const fromNote = optionKeys(option).some(k => k in props.context.note && props.context.note[k] === props.values[k]);
     return [option.info && props.lang[option.info], fromNote ? props.lang.fromNote : undefined].filter(o => o).join(' · ');
   };
-  const value = (key: string) => `${props.values[key] ?? ''}`;
+  const value = (key: string) => linkedFile(props.values[key]);
+  /** Return the address of a logo for the small picture of it. A browser cannot show a PDF there. */
+  const picture = (key: string) => {
+    const file = key === 'titlepage-logo' && (isUrl(value(key)) ? value(key) : findLogo(value(key), props.context));
+    if (!file || /\.pdf$/i.test(file)) {
+      return undefined;
+    }
+    return isUrl(file) ? file : Platform.resourcePathPrefix + encodeURI(file.replaceAll('\\', '/')).replace(/[?#]/g, encodeURIComponent);
+  };
 
   const browse = async (key: string, extensions: string[]) => {
     const { canceled, filePaths } = await remote.dialog.showOpenDialog({
@@ -51,6 +60,7 @@ export default (props: {
         </Match>
         <Match when={'key' in option && option}>
           {o => <>
+            <Show when={picture(o().key)}>{src => <img class="ex-logo" alt="" src={src()} />}</Show>
             <Text title={value(o().key)} value={value(o().key)} onChange={v => props.onChange({ [o().key]: v.trim() })} />
             <Switch>
               <Match when={o().extensions}>

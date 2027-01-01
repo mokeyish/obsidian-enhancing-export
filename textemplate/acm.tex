@@ -511,6 +511,9 @@ $if(csl-refs)$
 \newcommand{\CSLRightInline}[1]{\ignorespaces#1\par}
 \newcommand{\CSLIndent}[1]{\hspace{\cslhangindent}#1}
 \makeatother
+$else$
+% A citation that nothing in the bibliography matches.
+\newcommand\citeproc[2]{#2}
 $endif$
 $if(verbatim-in-note)$
 
@@ -551,7 +554,7 @@ $endfor$
 \title{$if(title)$$title$$else$Set the title in the note's properties$endif$}
 $if(authors)$
 $for(authors)$
-\author{\pandocname{$authors.name$}}
+\author{\pandocname{$if(authors.name)$$authors.name$$else$$authors$$endif$}}
 $if(authors.email)$
 \email{$authors.email$}
 $endif$
@@ -568,7 +571,18 @@ $endfor$
 $else$
 $for(author)$
 \author{\pandocname{$if(author.name)$$author.name$$else$$author$$endif$}}
-\affiliation{\institution{}\country{}}
+$if(author.email)$
+\email{$author.email$}
+$endif$
+\affiliation{%
+$if(author.affiliation)$
+  \department{$author.affiliation$}
+$endif$
+  \institution{$author.institution$}
+$if(author.city)$
+  \city{$author.city$}
+$endif$
+  \country{$if(author.country)$$author.country$$else$$author.address$$endif$}}
 $endfor$
 $endif$
 $if(running-authors)$

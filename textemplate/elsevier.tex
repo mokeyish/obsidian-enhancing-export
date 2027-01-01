@@ -513,6 +513,9 @@ $if(csl-refs)$
 \newcommand{\CSLRightInline}[1]{\ignorespaces#1\par}
 \newcommand{\CSLIndent}[1]{\hspace{\cslhangindent}#1}
 \makeatother
+$else$
+% A citation that nothing in the bibliography matches.
+\newcommand\citeproc[2]{#2}
 $endif$
 $if(verbatim-in-note)$
 
@@ -558,7 +561,7 @@ $endif$
 $if(submission)$
   pdfauthor={},
 $else$
-  pdfauthor={$for(authors)$$authors.name$$sep$, $endfor$$if(authors)$$else$$author-meta$$endif$},
+  pdfauthor={$for(authors)$$if(authors.name)$$authors.name$$else$$authors$$endif$$sep$, $endfor$$if(authors)$$else$$author-meta$$endif$},
 $endif$
 $if(keywords)$
   pdfkeywords={$for(keywords)$$keywords$$sep$, $endfor$},
@@ -650,12 +653,12 @@ $endif$
   }
 \ExplSyntaxOff
 $for(authors)$
-\pandocauthor{$authors.name$}{$authors.email$}{$authors.affiliation$$if(authors.institution)$$if(authors.affiliation)$, $endif$$authors.institution$$endif$$if(authors.address)$$if(authors.affiliation)$, $elseif(authors.institution)$, $endif$$authors.address$$endif$}{$if(authors.corresponding)$yes$endif$}
+\pandocauthor{$if(authors.name)$$authors.name$$else$$authors$$endif$}{$authors.email$}{$authors.affiliation$$if(authors.institution)$$if(authors.affiliation)$, $endif$$authors.institution$$endif$$if(authors.address)$$if(authors.affiliation)$, $elseif(authors.institution)$, $endif$$authors.address$$endif$}{$if(authors.corresponding)$yes$endif$}
 $endfor$
 $if(authors)$
 $else$
 $for(author)$
-\pandocauthor{$if(author.name)$$author.name$$else$$author$$endif$}{$author.email$}{}{}
+\pandocauthor{$if(author.name)$$author.name$$else$$author$$endif$}{$author.email$}{$author.affiliation$$if(author.institution)$$if(author.affiliation)$, $endif$$author.institution$$endif$$if(author.address)$$if(author.affiliation)$, $elseif(author.institution)$, $endif$$author.address$$endif$}{$if(author.corresponding)$yes$endif$}
 $endfor$
 $endif$
 %% ---- end of authors ----------------------------------------------------------

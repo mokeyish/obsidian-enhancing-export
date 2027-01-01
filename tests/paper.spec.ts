@@ -6,6 +6,7 @@ import {
   PaperContext,
   Values,
   chosenVersion,
+  missingFiles,
   optionKeys,
   paperArguments,
   paperOptions,
@@ -157,4 +158,22 @@ test('a version picked in any template also decides in every other template, wha
 test('a final note shows as the first version in a template without a final version', () => {
   const version = PAPERS.elsevier.options[0] as Parameters<typeof selectedChoice>[0];
   expect(selectedChoice(version, { final: true })).toBe(0);
+});
+
+test('a logo in the note is found in any form, and a web address is left to the filter', () => {
+  const findLink = (link: string) => (link === 'logo.pdf' ? '/vault/files/logo.pdf' : undefined);
+  const logo = (value: string) => {
+    const note = { 'titlepage-logo': value };
+    return [
+      paperArguments('dissertation', note, context({ note, findLink })),
+      missingFiles('dissertation', note, context({ note, findLink })),
+    ];
+  };
+  for (const form of ['logo.pdf', '[[logo.pdf]]', '![[logo.pdf|80]]', '![](logo.pdf)']) {
+    expect(logo(form)).toEqual(['-M "titlepage-logo=/vault/files/logo.pdf"', []]);
+  }
+  for (const form of ['https://a.org/logo?b=1&c=2', '![](https://a.org/logo?b=1&c=2)']) {
+    expect(logo(form)).toEqual(['-M "titlepage-logo=https://a.org/logo?b=1&c=2"', []]);
+  }
+  expect(logo('gone.png')).toEqual(['', ['gone.png']]);
 });

@@ -509,6 +509,9 @@ $if(csl-refs)$
 \newcommand{\CSLRightInline}[1]{\ignorespaces#1\par}
 \newcommand{\CSLIndent}[1]{\hspace{\cslhangindent}#1}
 \makeatother
+$else$
+% A citation that nothing in the bibliography matches.
+\newcommand\citeproc[2]{#2}
 $endif$
 $if(verbatim-in-note)$
 
@@ -553,7 +556,7 @@ $endif$
 $if(submission)$
   pdfauthor={},
 $else$
-  pdfauthor={$for(authors)$$authors.name$$sep$, $endfor$$if(authors)$$else$$author-meta$$endif$},
+  pdfauthor={$for(authors)$$if(authors.name)$$authors.name$$else$$authors$$endif$$sep$, $endfor$$if(authors)$$else$$author-meta$$endif$},
 $endif$
 $if(keywords)$
   pdfkeywords={$for(keywords)$$keywords$$sep$, $endfor$},
@@ -640,12 +643,12 @@ $endif$
   }
 \ExplSyntaxOff
 $for(authors)$
-\pandocauthor{$authors.name$}{$authors.email$}{$authors.affiliation$$if(authors.institution)$$if(authors.affiliation)$, $endif$$authors.institution$$endif$$if(authors.address)$$if(authors.affiliation)$, $elseif(authors.institution)$, $endif$$authors.address$$endif$}{$if(authors.corresponding)$yes$endif$}
+\pandocauthor{$if(authors.name)$$authors.name$$else$$authors$$endif$}{$authors.email$}{$authors.affiliation$$if(authors.institution)$$if(authors.affiliation)$, $endif$$authors.institution$$endif$$if(authors.address)$$if(authors.affiliation)$, $elseif(authors.institution)$, $endif$$authors.address$$endif$}{$if(authors.corresponding)$yes$endif$}
 $endfor$
 $if(authors)$
 $else$
 $for(author)$
-\pandocauthor{$if(author.name)$$author.name$$else$$author$$endif$}{$author.email$}{}{}
+\pandocauthor{$if(author.name)$$author.name$$else$$author$$endif$}{$author.email$}{$author.affiliation$$if(author.institution)$$if(author.affiliation)$, $endif$$author.institution$$endif$$if(author.address)$$if(author.affiliation)$, $elseif(author.institution)$, $endif$$author.address$$endif$}{$if(author.corresponding)$yes$endif$}
 $endfor$
 $endif$
 %% ---- end of authors ----------------------------------------------------------
@@ -659,6 +662,12 @@ $endif$
 \NewDocumentCommand{\pandocoupaffil}{m m}{\address[#1]{#2}}
 \NewDocumentCommand{\pandocoupcontact}{m m m}{%
   \pandocifcorresponding{\ifblank{#3}{}{\corresp[$$\ast$$]{Corresponding author. \href{mailto:#3}{#3}\enspace}}}{}}
+
+% The class draws each dotted line as about 130 circles, which takes half of the time. Draw the same dots as one dashed line.
+\renewcommand{\dhorline}[3][0]{\begingroup
+  \pgfmathsetlengthmacro\pandocdot{.70711*(#3/2+.2pt)}%
+  \tikz[baseline]{\useasboundingbox (\pandocdot-#3/2,#1+\pandocdot-#3/2) rectangle (#2,#1+\pandocdot+#3/2);
+    \draw[line width=#3,line cap=round,dash pattern=on 0pt off 2*#3] (\pandocdot,#1+\pandocdot) -- ++(#2,0);}\endgroup}
 
 \begin{document}
 

@@ -5,6 +5,7 @@ import solidPlugin from 'vite-plugin-solid';
 import builtins from 'builtin-modules';
 import path from 'path';
 import * as fsp from 'fs/promises';
+import { brotliCompressSync, constants } from 'zlib';
 
 
 
@@ -38,12 +39,7 @@ export default defineConfig(async ({ mode }) => {
           dest: '.'
         }]
       }),
-      loader({
-        '.lua': 'binary',
-        '.tex': 'binary',
-        '.sty': 'binary',
-        '.typ': 'binary'
-      }), // src/resources.ts
+      packResources(), // src/resources.ts
       prod ? undefined : inject(['src/hmr.ts']),
     ],
     build: {
@@ -99,24 +95,25 @@ export default defineConfig(async ({ mode }) => {
 });
 
 
-const loader = (config: { [extention: string]: 'binary' }): Plugin => {
-  const { extname } = path;
-  return {
-    name: 'binary-boader',
-    enforce: 'pre',
-    async load(id) {
-      const format = config[extname(id)];
-      if (format) {
-        if (format === 'binary') {
-          const buffer = await fsp.readFile(id);
-          return {
-            code: `export default Uint8Array.from(atob('${buffer.toString('base64')}'), c => c.charCodeAt(0));`
-          };
-        }
+/** Pack the Lua filters and templates in one compressed text, because the templates repeat the same blocks. */
+const packResources = (): Plugin => ({
+  name: 'pack-resources',
+  resolveId: id => (id === 'virtual:resources' ? id : undefined),
+  async load(id) {
+    if (id !== 'virtual:resources') {
+      return;
+    }
+    const files: string[][] = [];
+    for (const [dir, pattern] of [['lua', /\.lua$/], ['textemplate', /\.(tex|sty|typ)$/]] as const) {
+      for (const name of (await fsp.readdir(dir)).filter(f => pattern.test(f))) {
+        this.addWatchFile(path.resolve(dir, name));
+        files.push([dir, name, await fsp.readFile(path.join(dir, name), 'utf8')]);
       }
-    },
-  };
-};
+    }
+    const params = { [constants.BROTLI_PARAM_LGWIN]: constants.BROTLI_MAX_WINDOW_BITS };
+    return `export default '${brotliCompressSync(JSON.stringify(files), { params }).toString('base64')}';`;
+  },
+});
 
 
 const inject = (files: string[]): Plugin => {

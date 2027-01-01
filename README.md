@@ -35,11 +35,15 @@ Where `Markdown`,`Markdown (Hugo)`,`HTML` will export and its media resource tog
 
 ## PDF templates
 
+To start a new paper, run the command `Start a paper` and click a template. The plugin makes a note with the properties and sections to fill in.
+
 Choose the format `PDF` and then a template in the export dialog. `Made with` chooses the program that makes the PDF: [Typst](https://github.com/typst/typst#installation) or LaTeX. You must install that program.
 
 - The dialog shows the options of the template, for example the version for review without authors.
 - The options start from the properties of the note. A change in the dialog applies to the export and never edits the note.
 - The plugin remembers the template and the options, also for `Export with Previous`. The version always starts from the note.
+- The logo of a dissertation can be a picture, a PDF or a web address. Write `titlepage-logo: logo.png`, `"[[logo.png]]"` or `https://...` in the note, or choose it in the dialog.
+- `%%comments%%` stay out of the PDF, and links such as `[[#Methods]]` go to the heading.
 - ICML, ICLR, bioRxiv and eLife need more files for LaTeX. The dialog shows their names.
 
 To add your own templates, put the `.tex`, `.latex` or `.typ` files in the template folder of `pandoc`:

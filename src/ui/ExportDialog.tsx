@@ -10,7 +10,7 @@ import { setPlatformValue, getPlatformValue, } from '../utils';
 import { exportToOo } from '../exporto0o';
 import Modal from './components/Modal';
 import Button from './components/Button';
-import PropertyGrid, { createDefaultObject, DropDownMeta } from './components/PropertyGrid';
+import { createDefaultObject, DropDownMeta } from './components/PropertyGrid';
 import Setting, {Text, DropDown, ExtraButton, Toggle, Segmented} from './components/Setting';
 import PaperOptions from './components/PaperOptions';
 import TemplatePicker, { Template } from './components/TemplatePicker';
@@ -44,7 +44,6 @@ const Dialog = (props: { plugin: UniversalExportPlugin, currentFile: TFile, onCl
     return menu.options.map(o => ({ id: templateName(o.value), name: o.value ? o.name : lang.paper.none }));
   };
   const key = createMemo(() => templateKey(setting()));
-  const gridMeta = createMemo(() => Object.fromEntries(Object.entries(optionsMeta()).filter(([name]) => name !== key())));
   const [template, setTemplate] = createSignal<string | null>();
   const [lastUsed, setLastUsed] = createSignal<string | null>();
   const own = createMemo(() => key() ? templatesOf(exportType()) : []);
@@ -216,14 +215,12 @@ const Dialog = (props: { plugin: UniversalExportPlugin, currentFile: TFile, onCl
           <Setting heading name={lang.paper.optionsFor(template() ? templates().find(t => t.id === template())?.name : setting().name)} />
           <PaperOptions
             options={paperOptions(template(), context().typst)}
-            values={values()} note={context().note} vaultDir={vaultDir} lang={lang.paper} onChange={changeValues}
+            values={values()} context={context()} vaultDir={vaultDir} lang={lang.paper} onChange={changeValues}
           />
         </Show>
         <Setting heading name={lang.paper.everyPaper} />
-        <PaperOptions options={COMMON_OPTIONS} values={values()} note={context().note} vaultDir={vaultDir} lang={lang.paper} onChange={changeValues} />
+        <PaperOptions options={COMMON_OPTIONS} values={values()} context={context()} vaultDir={vaultDir} lang={lang.paper} onChange={changeValues} />
       </Show>
-
-      <PropertyGrid meta={gridMeta()} value={options()} onChange={ (o) => setOptions(o)}/>
 
       <For each={warnings()}>{warning => <div class="ex-warning">{warning}</div>}</For>
 

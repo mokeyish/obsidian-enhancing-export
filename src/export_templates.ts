@@ -58,7 +58,7 @@ export default {
     name: 'PDF',
     type: 'pandoc',
     arguments:
-      '-f ${fromFormat} --resource-path="${currentDir}" --resource-path="${attachmentFolderPath}" --lua-filter="${luaDir}/pdf.lua" ${ options.textemplate ? `--resource-path="${pluginDir}/textemplate" --template="${options.textemplate}"` : ` ` } -o "${outputPath}" -t pdf',
+      '-f ${fromFormat} --resource-path="${currentDir}" --resource-path="${attachmentFolderPath}" --lua-filter="${luaDir}/pdf.lua" --lua-filter="${luaDir}/obsidian.lua" ${ options.textemplate ? `--resource-path="${pluginDir}/textemplate" --template="${options.textemplate}"` : ` ` } -o "${outputPath}" -t pdf',
     customArguments: '--pdf-engine=pdflatex',
     optionsMeta: {
       'textemplate': 'preset:textemplate', // reference from `PresetOptionsMeta` in `src/settings.ts`
@@ -70,7 +70,7 @@ export default {
     type: 'pandoc',
     // pandoc does not look for images in the resource path for Typst, so extract them first.
     arguments:
-      '-f ${fromFormat} --resource-path="${currentDir}" --resource-path="${attachmentFolderPath}" ${ embedDirs ? `--resource-path="${embedDirs}"` : ` ` } ${ options.typsttemplate ? `--resource-path="${pluginDir}/textemplate" --template="${options.typsttemplate}"` : ` ` } --extract-media="${mediaDir}" -o "${outputPath}" -t pdf',
+      '-f ${fromFormat} --resource-path="${currentDir}" --resource-path="${attachmentFolderPath}" ${ embedDirs ? `--resource-path="${embedDirs}"` : ` ` } --lua-filter="${luaDir}/obsidian.lua" ${ options.typsttemplate ? `--resource-path="${pluginDir}/textemplate" --template="${options.typsttemplate}"` : ` ` } --extract-media="${mediaDir}" -o "${outputPath}" -t pdf',
     customArguments: '--pdf-engine=typst --pdf-engine-opt=--root=/',
     optionsMeta: {
       'typsttemplate': 'preset:typsttemplate', // reference from `PresetOptionsMeta` in `src/settings.ts`
@@ -105,7 +105,7 @@ export default {
     name: 'Latex',
     type: 'pandoc',
     arguments:
-      '-f ${fromFormat} --resource-path="${currentDir}" --resource-path="${attachmentFolderPath}" ${ options.textemplate ? `--resource-path="${pluginDir}/textemplate" --template="${options.textemplate}"` : ` ` } --extract-media="${outputDir}" -s -o "${outputPath}" -t latex',
+      '-f ${fromFormat} --resource-path="${currentDir}" --resource-path="${attachmentFolderPath}" ${ options.textemplate ? `--resource-path="${pluginDir}/textemplate" --template="${options.textemplate}"` : ` ` } --lua-filter="${luaDir}/obsidian.lua" --extract-media="${outputDir}" -s -o "${outputPath}" -t latex',
     optionsMeta: {
       'textemplate': 'preset:textemplate', // reference from `PresetOptionsMeta` in `src/settings.ts`
     },

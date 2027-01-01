@@ -10,7 +10,8 @@ import {
 } from './settings';
 // import { ExportSettingTab, ExportDialog } from './ui/legacy';
 import { ExportSettingTab, ExportDialog } from './ui';
-import { createDefaultObject, PropertyGridMeta } from './ui/components/PropertyGrid';
+import { showStartPaper } from './ui/StartPaperDialog';
+import { createDefaultObject, DropDownMeta, PropertyGridMeta } from './ui/components/PropertyGrid';
 import { getUserTemplateDir, templateName } from './templates';
 import { PaperContext, paperArguments, startValues } from './paper';
 import { exportToOo } from './exporto0o';
@@ -80,6 +81,13 @@ export default class UniversalExportPlugin extends Plugin {
       },
     });
 
+    this.addCommand({
+      id: 'obsidian-enhancing-export:start-paper',
+      name: lang.startPaper,
+      icon: 'file-plus',
+      callback: () => showStartPaper(this),
+    });
+
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu: Menu, file) => {
         if (file instanceof TFile) {
@@ -108,6 +116,23 @@ export default class UniversalExportPlugin extends Plugin {
     return finalizeOptionsMeta(setting.optionsMeta, includedDir, getUserTemplateDir(), this.settings.lastExportOptions?.[setting.name]);
   }
 
+  /** Preset the export dialog to a template, with the PDF type of the last export if that has the template. */
+  public async presetTemplate(name: string): Promise<void> {
+    const { items, lastPdfType, lastExportOptions } = this.settings;
+    const find = (setting: ExportSetting) => {
+      const menu = this.getOptionsMeta(setting)[templateKey(setting)] as DropDownMeta | undefined;
+      return menu?.options.find(o => templateName(o.value) === name)?.value;
+    };
+    const setting = [...items.filter(s => s.name === lastPdfType), ...items.filter(isTypst), ...items].find(find);
+    if (!setting) {
+      return; // The user removed every export type with templates.
+    }
+    this.settings.lastExportType = this.settings.lastPdfType = setting.name;
+    this.settings.lastExportOptions = { ...lastExportOptions, [setting.name]: { [templateKey(setting)]: find(setting) } };
+    this.settings.lastVersion = undefined;
+    await this.saveSettings();
+  }
+
   /** Return what the template options of an export depend on. */
   public getPaperContext(setting: ExportSetting, file: TFile, extraArguments = ''): PaperContext {
     const vaultDir = this.app.vault.adapter.getBasePath();
@@ -116,6 +141,10 @@ export default class UniversalExportPlugin extends Plugin {
       typst: isTypst(setting),
       otherArguments: setting.type === 'pandoc' ? [setting.arguments, setting.customArguments, extraArguments].join(' ') : '',
       dirs: [vaultDir, path.join(vaultDir, path.dirname(file.path))],
+      findLink: link => {
+        const found = this.app.metadataCache.getFirstLinkpathDest(link, file.path);
+        return found ? path.join(vaultDir, found.path) : undefined;
+      },
     };
   }
 
@@ -176,13 +205,11 @@ export default class UniversalExportPlugin extends Plugin {
 
   async releaseResources(): Promise<void> {
     const { adapter } = this.app.vault;
-    for (const [dir, res] of resources) {
-      const resDir = path.join(this.manifest.dir, dir);
-      await adapter.mkdir(resDir);
-      for (const [fileName, bytes] of res) {
-        const filePath = path.join(resDir, fileName);
-        await adapter.writeBinary(filePath, bytes);
-      }
+    for (const dir of new Set(resources.map(([dir]) => dir))) {
+      await adapter.mkdir(path.join(this.manifest.dir, dir));
+    }
+    for (const [dir, name, text] of resources) {
+      await adapter.write(path.join(this.manifest.dir, dir, name), text);
     }
     resources.length = 0;
   }

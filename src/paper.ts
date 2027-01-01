@@ -16,9 +16,14 @@ export type PaperOption = {
 
 export type Values = Record<string, unknown>;
 
+/** The groups of the gallery, in order. */
+export const KINDS = ['conferences', 'journals', 'preprintsAndTheses'] as const;
+type Kind = (typeof KINDS)[number];
+
 interface Paper {
   title: string;
-  columns: Label;
+  kind: Kind;
+  columns: 'oneColumn' | 'twoColumns' | 'oneOrTwoColumns';
   latexFiles: string[]; // The LaTeX class or style, and the other files that are not part of TeX Live.
   options: PaperOption[];
 }
@@ -28,6 +33,7 @@ export interface PaperContext {
   typst: boolean;
   otherArguments: string; // The rest of the arguments of the command.
   dirs: string[]; // Where to look for a file with a relative path.
+  findLink?: (link: string) => string | undefined; // Find a file of the vault as Obsidian does for a link.
 }
 
 const toggle = (title: Label, keys: string[], info?: Label): PaperOption => ({
@@ -66,6 +72,7 @@ const NUMBER_SECTIONS: PaperOption = {
 export const PAPERS: Record<string, Paper> = {
   acm: {
     title: 'ACM',
+    kind: 'conferences',
     columns: 'twoColumns',
     latexFiles: ['acmart.cls'],
     options: [
@@ -75,6 +82,7 @@ export const PAPERS: Record<string, Paper> = {
   },
   acs: {
     title: 'ACS',
+    kind: 'journals',
     columns: 'oneOrTwoColumns',
     latexFiles: ['achemso.cls'],
     options: [
@@ -84,6 +92,7 @@ export const PAPERS: Record<string, Paper> = {
   },
   apa: {
     title: 'APA 7',
+    kind: 'journals',
     columns: 'oneOrTwoColumns',
     latexFiles: ['apa7.cls'],
     options: [
@@ -101,12 +110,14 @@ export const PAPERS: Record<string, Paper> = {
   },
   biorxiv: {
     title: 'bioRxiv',
+    kind: 'preprintsAndTheses',
     columns: 'twoColumns',
     latexFiles: ['rxiv_maker_style.cls', 'rxiv_maker_style.bst'],
     options: [{ title: 'shortTitle', info: 'shortTitleInfo', key: 'running-title' }],
   },
   dissertation: {
     title: 'Dissertation',
+    kind: 'preprintsAndTheses',
     columns: 'oneColumn',
     latexFiles: ['scrartcl.cls'],
     options: [
@@ -118,6 +129,7 @@ export const PAPERS: Record<string, Paper> = {
   },
   elife: {
     title: 'eLife',
+    kind: 'journals',
     columns: 'oneColumn',
     latexFiles: ['elife.cls', 'vancouver-elife.bst'],
     options: [
@@ -131,6 +143,7 @@ export const PAPERS: Record<string, Paper> = {
   },
   elsevier: {
     title: 'Elsevier',
+    kind: 'journals',
     columns: 'oneOrTwoColumns',
     latexFiles: ['elsarticle.cls'],
     options: [
@@ -141,13 +154,21 @@ export const PAPERS: Record<string, Paper> = {
   },
   iclr: {
     title: 'ICLR 2027',
+    kind: 'conferences',
     columns: 'oneColumn',
     latexFiles: ['iclr2027_conference.sty', 'iclr2027_conference.bst'],
     options: [review(true)],
   },
-  icml: { title: 'ICML 2027', columns: 'twoColumns', latexFiles: ['icml2027.sty', 'icml2027.bst'], options: [review(true)] },
+  icml: {
+    title: 'ICML 2027',
+    kind: 'conferences',
+    columns: 'twoColumns',
+    latexFiles: ['icml2027.sty', 'icml2027.bst'],
+    options: [review(true)],
+  },
   ieee: {
     title: 'IEEE',
+    kind: 'conferences',
     columns: 'twoColumns',
     latexFiles: ['IEEEtran.cls'],
     options: [
@@ -161,16 +182,18 @@ export const PAPERS: Record<string, Paper> = {
       },
     ],
   },
-  lncs: { title: 'Springer LNCS', columns: 'oneColumn', latexFiles: ['llncs.cls'], options: [review(false)] },
-  neurips: { title: 'NeurIPS 2026', columns: 'oneColumn', latexFiles: ['neurips_2026.sty'], options: [review(true)] },
+  lncs: { title: 'Springer LNCS', kind: 'conferences', columns: 'oneColumn', latexFiles: ['llncs.cls'], options: [review(false)] },
+  neurips: { title: 'NeurIPS 2026', kind: 'conferences', columns: 'oneColumn', latexFiles: ['neurips_2026.sty'], options: [review(true)] },
   oup: {
     title: 'Oxford University Press',
+    kind: 'journals',
     columns: 'twoColumns',
     latexFiles: ['oup-authoring-template.cls'],
     options: [{ title: 'journal', key: 'journal' }],
   },
   plos: {
     title: 'PLOS',
+    kind: 'journals',
     columns: 'oneColumn',
     latexFiles: [],
     options: [{ title: 'authorSummary', info: 'authorSummaryInfo', key: 'author-summary' }],
@@ -238,6 +261,22 @@ export function chosenVersion(name: string | null, values: Values, note: Values)
   return keys.some(k => values[k] !== note[k]) ? Object.fromEntries(keys.map(k => [k, values[k]])) : {};
 }
 
+const LOGO = 'titlepage-logo';
+export const isUrl = (value: string): boolean => /^https?:\/\//i.test(value);
+
+/** Return the file name in a property, which can also hold a link such as [[logo.png]] or ![](logo.png). */
+export const linkedFile = (value: unknown): string =>
+  text(value)
+    .trim()
+    .replace(/^!?\[\[([^\]|]+)(\|[^\]]*)?\]\]$/, '$1')
+    .replace(/^!\[[^\]]*\]\((.+)\)$/, '$1');
+
+/** Find the file of a logo, wherever it is in the vault. */
+export const findLogo = (value: unknown, { dirs, findLink }: Pick<PaperContext, 'dirs' | 'findLink'>): string | undefined => {
+  const file = linkedFile(value);
+  return file && !isUrl(file) ? (findLink?.(file) ?? findFile(file, dirs)) : undefined;
+};
+
 /** Find a file by its relative path. Return undefined if there is none. */
 export function findFile(file: string, dirs: string[]): string | undefined {
   return (path.isAbsolute(file) ? [file] : dirs.map(d => path.join(d, file))).find(f => fs.existsSync(f));
@@ -252,27 +291,35 @@ export const quote = (value: string, platform: string = process.platform): strin
 /** Write a path for LaTeX, where # and % have a special meaning. */
 const latexPath = (file: string): string => file.replace(/[#%]/g, c => `\\csname ${c === '#' ? 'c_hash_str' : '@percentchar'}\\endcsname `);
 
-/** List the chosen files that do not exist. A file from the note is left to pandoc. */
-export function missingFiles(name: string | null, values: Values, { note, typst, dirs }: PaperContext): string[] {
+/** List the chosen files that do not exist. A file from the note is left to pandoc, but not a logo. */
+export function missingFiles(name: string | null, values: Values, context: PaperContext): string[] {
+  const { note, typst, dirs } = context;
+  const found = (key: string) =>
+    key === LOGO ? isUrl(linkedFile(values[key])) || findLogo(values[key], context) : findFile(text(values[key]), dirs);
   return [...paperOptions(name, typst), ...COMMON_OPTIONS]
     .flatMap(o => ('extensions' in o ? optionKeys(o) : []))
-    .filter(k => text(values[k]) !== text(note[k]))
-    .map(k => text(values[k]))
-    .filter(f => f && !f.startsWith('!') && !findFile(f, dirs));
+    .filter(k => text(values[k]) && (k === LOGO || text(values[k]) !== text(note[k])) && !found(k))
+    .map(k => text(values[k]));
 }
 
 /** Return the pandoc arguments for the values that differ from the note, so that an untouched dialog adds none. */
-export function paperArguments(name: string | null, values: Values, { note, typst, otherArguments, dirs }: PaperContext): string {
+export function paperArguments(name: string | null, values: Values, context: PaperContext): string {
+  const { note, typst, otherArguments, dirs } = context;
   const typed = (pattern: RegExp) => pattern.test(otherArguments);
   const args: string[] = [];
   for (const option of [...paperOptions(name, typst), ...COMMON_OPTIONS]) {
     for (const key of optionKeys(option)) {
       let value = text(values[key]);
-      if (value === text(note[key])) {
+      const logo = key === LOGO ? findLogo(value, context) : undefined;
+      if (key === LOGO && isUrl(linkedFile(value))) {
+        args.push(`-M ${quote(`${key}=${linkedFile(value)}`)}`); // lua/obsidian.lua downloads it.
+        continue;
+      }
+      if (value === text(note[key]) && !logo) {
         continue;
       }
       if ('extensions' in option) {
-        value = (value && findFile(value, dirs)) || value;
+        value = logo ?? ((value && findFile(value, dirs)) || value);
         value = process.platform === 'win32' ? value.replaceAll('\\', '/') : value;
       }
       if (key === 'bibliography' && value) {
