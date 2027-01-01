@@ -1,3 +1,7 @@
+.ex-message {
+  user-select: text;
+}
+
 .setting-item.ex-setting-item {
   border-top: unset;
   padding-top: 0;

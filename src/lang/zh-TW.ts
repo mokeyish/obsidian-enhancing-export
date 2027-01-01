@@ -24,6 +24,9 @@ export default {
     no: '否',
     ok: '確認',
     cancel: '取消',
+    copyCommand: '複製指令',
+    copyError: '複製錯誤',
+    copied: '已複製',
   },
   overwriteConfirmationDialog: {
     replace: '取代',

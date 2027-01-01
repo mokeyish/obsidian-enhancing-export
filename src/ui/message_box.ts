@@ -1,4 +1,4 @@
-import { App, Modal } from 'obsidian';
+import { App, Modal, Notice } from 'obsidian';
 import lang, { Lang } from '../lang';
 
 export interface MessageBoxOptions {
@@ -23,6 +23,8 @@ export interface MessageBoxOptions {
     ok?: () => void;
     cancel?: () => void;
   };
+  /** Texts to offer on extra copy buttons, by button label. */
+  copyable?: Record<string, string>;
 }
 
 export class MessageBox extends Modal {
@@ -42,12 +44,12 @@ export class MessageBox extends Modal {
       titleEl,
       contentEl,
       lang,
-      options: { message, title, buttons, callback, buttonsLabel: label, buttonsClass },
+      options: { message, title, buttons, callback, buttonsLabel: label, buttonsClass, copyable },
     } = this;
     if (title) {
       titleEl.setText(title);
     }
-    contentEl.createDiv({ text: message });
+    contentEl.createDiv({ text: message, cls: 'ex-message' });
     switch (buttons) {
       case 'Yes':
         contentEl.createEl('div', { cls: ['modal-button-container'], parent: contentEl }, el => {
@@ -95,6 +97,13 @@ export class MessageBox extends Modal {
           }).onclick = () => this.call(callback?.cancel);
         });
         break;
+    }
+    const buttonsEl = contentEl.querySelector('.modal-button-container');
+    for (const [text, value] of Object.entries(copyable ?? {})) {
+      buttonsEl.createEl('button', { text }).onclick = async () => {
+        await navigator.clipboard.writeText(value);
+        new Notice(lang.messageBox.copied, 1500);
+      };
     }
   }
   private call(callback?: () => void): void {

@@ -251,7 +251,11 @@ export async function exportToOo(
     }
   } catch (err) {
     progressBarHide?.();
-    new MessageBox(app, lang.exportErrorOutputMessage(cmd, err)).open();
+    new MessageBox(app, {
+      message: lang.exportErrorOutputMessage(cmd, err),
+      buttons: 'Ok',
+      copyable: { [lang.messageBox.copyCommand]: cmd, [lang.messageBox.copyError]: String(err) },
+    }).open();
     onFailure && onFailure();
   }
 }

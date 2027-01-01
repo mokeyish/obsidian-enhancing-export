@@ -23,6 +23,9 @@ export default {
     no: 'Нет',
     ok: 'Ок',
     cancel: 'Отменить',
+    copyCommand: 'Копировать команду',
+    copyError: 'Копировать ошибку',
+    copied: 'Скопировано',
   },
   overwriteConfirmationDialog: {
     replace: 'Заменить',

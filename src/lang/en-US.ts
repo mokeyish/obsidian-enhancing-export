@@ -23,6 +23,9 @@ export default {
     no: 'No',
     ok: 'Ok',
     cancel: 'Cancel',
+    copyCommand: 'Copy command',
+    copyError: 'Copy error',
+    copied: 'Copied',
   },
   overwriteConfirmationDialog: {
     replace: 'Replace',
