@@ -177,11 +177,34 @@ $endif$
 #set table(inset: (x: 5pt, y: 3pt), stroke: none)
 #set table.hline(stroke: 0.5pt)
 #show table: set par(justify: false, first-line-indent: 0pt, leading: 0.5em)
+#show table: set align(start)
+#let parts-of(it, ..kinds) = if it.func() in kinds.pos() { (it,) } else if it.has("children") { it.children.map(it => parts-of(it, ..kinds)).flatten() } else if it.has("body") { parts-of(it.body, ..kinds) } else { () }
+// A table that is too wide: each column gets its longest word or equation, then the columns that need little more get it first.
+#let share-width(count, children, available) = {
+  let cells = children.map(it => if it.func() == table.header { it.children } else { it }).flatten().filter(it => it.func() == table.cell)
+  let merged = cells.any(it => it.at("colspan", default: 1) != 1 or it.at("rowspan", default: 1) != 1)
+  let pictures = cells.any(it => parts-of(it, image, layout).len() > 0) // Their width can depend on the column.
+  if merged or pictures or cells.len() == 0 or calc.rem(cells.len(), count) != 0 { return count }
+  let widest(parts) = range(count).map(i => calc.max(..cells.slice(i).chunks(count).map(row => parts(row.first().body)).flatten().map(it => measure(it).width)) + 10pt)
+  let word = widest(it => (sym.zws, ..to-string(it).split(), ..parts-of(it, math.equation)))
+  let full = widest(it => it)
+  let rest = available - word.sum()
+  if full.sum() <= available { return count }
+  if rest < 0pt { return word.map(it => it * (available / word.sum())) }
+  let needs = word.zip(full).map(((word, full)) => full - word)
+  let limit = 0pt
+  for (i, need) in needs.sorted().enumerate() {
+    limit = rest / (count - i)
+    if need > limit { break }
+    rest -= need
+  }
+  word.zip(needs).map(((word, need)) => word + calc.min(need, limit))
+}
 #show table: it => {
-  if type(it.columns) == array and it.columns.any(width => type(width) == ratio) {
+  if type(it.columns) == array and it.columns.any(width => type(width) == relative and width.ratio > 0%) {
     let (children, columns, ..rest) = it.fields()
     let _ = rest.remove("label", default: none)
-    table(columns: columns.len(), ..rest, ..children)
+    layout(size => table(columns: share-width(columns.len(), children, size.width), ..rest, ..children))
   } else {
     block(stroke: (y: 0.8pt), breakable: true, it)
   }
@@ -201,7 +224,7 @@ $endif$
   if inner.func() != table { return it }
   let count = if type(inner.columns) == array { inner.columns.len() } else { inner.columns }
   let natural = table(columns: count, align: inner.align, ..inner.children)
-  let height = measure(natural, width: column-width).height
+  let height = measure(natural, width: column-width * column-count).height
   set block(breakable: height > 0.5 * page.height)
   if column-count > 1 and (count > 4 or measure(natural).width > 1.2 * column-width) and height < 0.8 * page.height {
     // Not at the top of the first page, because the title is there.
@@ -329,7 +352,7 @@ $for(nocite-ids)$
 #cite(label("${it}"), form: none)
 $endfor$
 $if(csl)$
-#set bibliography(style: "$csl$")
+#set bibliography(style: "$csl$".replace("\\", "").replace(regex("\n *"), " "))
 $endif$
 #bibliography(bibliography-files$if(reference-section-title)$, title: [$reference-section-title$]$endif$)
 $endif$

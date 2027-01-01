@@ -10,6 +10,7 @@ const file = (name: string) => path.join(dir, name);
 fs.writeFileSync(
   file('pandoc.sh'),
   `for arg; do case $arg in *-output-directory=*) out=\${arg##*-output-directory=};; esac; done
+printf '%s' "$*" > options
 echo "folder: $out" | tee -a runs
 [ -z "$out" ] && exit 0
 grep -qs broken "$out/input.aux" && exit 1
@@ -49,6 +50,16 @@ afterAll(() => fs.rmSync(dir, { recursive: true }));
     const [kept, fresh] = await runs('\\newlabel{a}{1}');
     expect(kept).toBe(first);
     expect(fresh).not.toBe(first);
+  });
+
+  test.each([
+    ['pdflatex', true],
+    ['/Library/TeX/texbin/pdflatex', true],
+    ['xelatex', false],
+    ['lualatex', false],
+  ])('%s packs pictures faster: %s', async (engine, expected) => {
+    await runs('', engine);
+    expect(fs.readFileSync(file('options'), 'utf8').endsWith('--pdf-engine-opt=\\pdfcompresslevel=6\\input')).toBe(expected);
   });
 
   test('the kept folders are deleted', async () => {

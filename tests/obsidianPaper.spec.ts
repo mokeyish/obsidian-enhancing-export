@@ -1,6 +1,9 @@
-import { readFileSync } from 'fs';
+import { spawnSync } from 'child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import path from 'path';
 import { exec } from './common';
+import { paperOptions } from '../src/paper';
 import starter from '../src/starter';
 import { embedPaths, OBSIDIAN_EXTENSIONS } from '../src/utils';
 import type { TFile } from 'obsidian';
@@ -45,6 +48,7 @@ test('points a link to a block id at the number of a figure, a table or an equat
   expect(typst).toContain('#ref(<block-fig-loss>), #ref(<block-tab-scores>), #link(<block-eq-energy>)[Equation');
   expect(latex.match(/\\caption\{/g)).toHaveLength(5); // none for the table without a caption
   expect(latex).not.toContain('☐'); // LaTeX stops at it, so pandoc writes a square.
+  expect(latex).toContain('\\square');
   for (const output of [latex, typst]) {
     expect(output).not.toMatch(/\^(\{\})?(fig|tab|eq|claim)/);
     expect(output).toMatch(/Area 10 \\?\^(\{\})?2/); // not an id
@@ -76,6 +80,7 @@ test('writes symbols that stop pdflatex as math, but not in a text in Greek', as
   );
   expect(typst).toContain('TGF-β');
   expect(await convert('latex', 'η γλώσσα')).toBe('η γλώσσα\n');
+  expect(await convert('latex', '| α | β | γ | δ |\n| - | - | - | - |\n| 1 | 2 | 3 | 4 |')).toContain('\\alpha');
 });
 
 test('puts the text of another note in place, and warns about a missing one', () => {
@@ -102,9 +107,10 @@ test.each([
 });
 
 test.each(['latex', 'typst'])('the starting note has no dead reference in %s', async format => {
-  const output = await convert(format, starter);
+  const note = starter('neurips');
+  const output = await convert(format, note);
   expect(output).toContain(format === 'latex' ? '\\tablename~\\ref{block-tab-scores}' : '#ref(<block-tab-scores>)');
-  expect(starter).not.toContain('bibliography:');
+  expect(note).not.toContain('bibliography:');
 });
 
 test('a heading directly after a list ends the list, also a nested one', async () => {
@@ -157,4 +163,196 @@ test('reads the files that the plugin names, also in a section of the same note 
   expect(output.match(/markdowns\/a\/same\.png\}/g)).toHaveLength(6);
   expect(output.match(/\]\{one\.png\}/g)).toHaveLength(2); // A name that no other file has stays as it is.
   expect(output).not.toMatch(/caption|wrong/);
+});
+
+test('a new dissertation has one author and the texts of the cover page, which the template reads', () => {
+  const properties = starter('dissertation').split('---')[1];
+  const names = [...properties.matchAll(/^([\w-]+):/gm)].map(m => m[1]);
+  expect(names).toEqual(expect.arrayContaining(['author', 'text1', 'text4', 'acknowledgements', 'declaration']));
+  const template = readFileSync(path.join(__dirname, '../textemplate/dissertation.typ'), 'utf-8');
+  expect(names.filter(name => !template.includes(`$${name}$`) && !template.includes(`(${name})$`))).toEqual([]);
+});
+
+test('a link to an embedded chapter goes to its figure or heading, and a link without a target gives a warning', async () => {
+  const note = '![[Chapter 1]]\n\nSee [[Chapter 1#^fig-red]], [[Chapter 1#First steps|there]], [[Other#^fig-red]] and [[#^fig-zwei]].';
+  const output = await convert('latex', note);
+  expect(output).toContain(
+    'See \\figurename~\\ref{block-fig-red}, \\hyperref[first-steps]{there}, Other\\#\\^{}fig-red and \\^{}fig-zwei.'
+  );
+  expect(await convert('latex', note, '2>&1 >/dev/null')).toBe('No target for the link #^fig-zwei\n');
+});
+
+test.each([
+  ['## Intro\n\n### Data', 'true', ['section{Intro}', 'subsection{Data}']],
+  ['# A\n\n## Intro', 'true', ['section{A}', 'subsection{Intro}']],
+  ['## Intro', '', ['subsection{Intro}']],
+])('a paper from %j starts with section 1', async (note, paper, expected) => {
+  const output = await exec(`printf '%s' '${note}' | OBSIDIAN_PAPER=${paper} pandoc -L ../lua/obsidian.lua -f ${FORMAT} -t latex`, {
+    lineSeparator: '\n',
+  });
+  expect(output.match(/(sub)*section\{\w+\}/g)).toEqual(expected);
+});
+
+test.each([
+  ['title: T', '# A\n\nSee [@a].', 'References'],
+  ['lang: de', '# A\n\nSee [@a].', ''],
+  ['reference-section-title: Sources', '# A\n\nSee [@a].', 'Sources'],
+  ['title: T', '# A\n\nSee [@a].\n\n# Bibliography', ''],
+])('a paper with %j and %j has the title %j above its sources', async (property, text, expected) => {
+  const source = 'references:\n  - id: a\n    title: One';
+  const note = `---\n${property}\n${source}\n---\n\n${text}`;
+  const output = await exec(`printf '%s' '${note}' | OBSIDIAN_PAPER=true pandoc -L ../lua/obsidian.lua --citeproc -f ${FORMAT} -t latex`, {
+    lineSeparator: '\n',
+  });
+  expect(output).toContain('One');
+  expect([...output.matchAll(/section\*?\{(.+?)\}/g)].map(m => m[1])).toEqual(
+    [...text.matchAll(/# (\w+)/g)].map(m => m[1]).concat(expected || [])
+  );
+});
+
+test('points \\eqref and \\ref at the label of an equation', async () => {
+  const note = '$$ a = b \\label{eq:one} $$\n\nSee \\eqref{eq:one}, \\ref{eq:one} and $\\eqref{eq:one}$.';
+  const args = '-M resolve-references=true';
+  const [tex, typ] = await Promise.all([convert('latex', note, args), convert('typst', note, args)]);
+  expect(tex).toContain('\\begin{equation}\\label{eq:one}a = b\\end{equation}');
+  expect(tex).toContain('See \\eqref{eq:one}, \\ref{eq:one} and \\(\\eqref{eq:one}\\).');
+  expect(typ).toContain('$ a = b $<eq:one>]');
+  const link = (form: string) => `#link(<eq:one>)[#context numbering("${form}", ..counter(math.equation).at(<eq:one>))]`;
+  expect(typ).toContain(`See ${link('(1)')}, ${link('1')} and ${link('(1)')}.`);
+});
+
+test('keeps the labels of aligned lines in LaTeX', async () => {
+  const note = '$$\\begin{align} a &= b \\label{eq:a} \\\\ c &= d \\label{eq:c} \\end{align}$$\n\nSee \\eqref{eq:c}.';
+  const args = '-M resolve-references=true';
+  expect(await convert('latex', note, args)).toMatch(/b \\label\{eq:a\} \\\\ c &= d \\label\{eq:c\}/);
+  expect(await convert('typst', note, args)).toContain('See #link(<eq:a>)');
+});
+
+test('a link to one of two embedded chapters never goes to the other one', async () => {
+  const links = ['#First steps|a', '#methods|b', '#methods', '#^fig-green', '#^fig-red|c', '#Gone|d']
+    .map(link => `[[Chapter 2${link}]]`)
+    .join(', ');
+  const note = `![[Chapter 1]]\n\n![[Chapter 2]]\n\nSee ${links}, [web](https://x.org/Chapter%202#methods).`;
+  const [tex, typ] = await Promise.all([convert('latex', note), convert('typst', note)]);
+  expect(tex).toContain(
+    'See \\hyperref[first-steps-1]{a}, \\hyperref[methods]{b}, \\hyperref[methods]{methods}, \\figurename~\\ref{block-fig-green}, c, d, \\href{https://x.org/Chapter\\%202\\#methods}{web}.'
+  );
+  expect(typ.replaceAll('];', ']')).toContain(
+    'See #link(<first-steps-1>)[a], #link(<methods>)[b], #link(<methods>)[methods], #ref(<block-fig-green>), c, d, #link("https://x.org/Chapter%202#methods")[web].'
+  );
+  expect(tex).not.toContain('obsidian-note');
+  expect(await convert('latex', note, '2>&1 >/dev/null')).toBe('No target for the link #^fig-red\nNo target for the link #Gone\n');
+});
+
+test('an equation can have an odd label, the label of another equation, or also a block id', async () => {
+  const note = '$$ a \\label{eq:a/b 1} $$ ^eq-one\n\n$$ b \\label{eq:a/b 1} $$\n\nSee \\ref{eq:a/b 1} and [[#^eq-one]].';
+  const args = '-M resolve-references=true';
+  const [tex, typ] = await Promise.all([convert('latex', note, args), convert('typst', note, args)]);
+  expect(tex).toContain('See \\ref{eq:a/b 1} and Equation~(\\ref{eq:a/b 1}).');
+  expect(typ.match(/<eq:a-b-1>\]$/gm)).toHaveLength(1);
+  expect(typ).toContain('<eq:a-b-1-2>]');
+  expect(typ).toMatch(/See #link\(<eq:a-b-1>\)\[.*\] and #link\(<eq:a-b-1>\)\[Equation/);
+});
+
+test('the label of an equation in Typst is never the one of a heading', async () => {
+  const note = '# Loss\n\n$$ a \\label{loss} $$ ^eq-l\n\nSee \\eqref{loss} and [[#^eq-l]].';
+  const typ = await convert('typst', note, '-M resolve-references=true');
+  expect(typ).toContain('\n<loss>\n');
+  expect(typ).toContain('$<eq:loss>]');
+  expect(typ).toMatch(/See #link\(<eq:loss>\)\[.*\] and #link\(<eq:loss>\)\[Equation/);
+});
+
+test.each(['Navier–Stokes', 'eq:a→b', 'eq:α', ':a', ''])('Typst can read the label %j', async label => {
+  const typ = await convert('typst', `$$ a \\label{${label}} $$\n\nSee \\eqref{${label}}.`, '-M resolve-references=true');
+  const id = typ.match(/<([^>]*)>\]$/m)[1];
+  expect(id).toMatch(/^[a-zA-Z0-9][\w:.-]*$/);
+  expect(typ).toContain(`See #link(<${id}>)`);
+});
+
+test('prints check marks in LaTeX, and leaves out other emoji with a warning', async () => {
+  const note = 'Done ✅ and ✓, not ❌ or ✗. Go 🚀now ⚠️ 1️⃣⭐⏳.';
+  expect(await convert('latex', note)).toBe(
+    'Done \\(\\checkmark \\) and \\(\\checkmark \\), not \\(\\times \\) or \\(\\times \\). Go now 1.\n'
+  );
+  expect(await convert('latex', note, '2>&1 >/dev/null')).toBe(
+    'LaTeX cannot print 🚀\nLaTeX cannot print ⚠\nLaTeX cannot print ⭐\nLaTeX cannot print ⏳\n'
+  );
+  expect(await convert('typst', note)).toContain('🚀');
+});
+
+test('centres pictures that share a paragraph', async () => {
+  const note = '![[fig.png|100]] ![[fig.png|100]]';
+  const [tex, typ] = await Promise.all([convert('latex', note), convert('typst', note)]);
+  expect(tex).toMatch(/^\\begin\{center\}.*includegraphics.*includegraphics.*\\end\{center\}$/m);
+  expect(typ).toMatch(/^#align\(center\)\[.*image.*image.*\]$/m);
+});
+
+test('text between two rules is not a table', async () => {
+  expect(await convert('latex', 'Above.\n\n---\nBelow the rule.\n\n---\n\nEnd.')).not.toContain('longtable');
+});
+
+const STYLE = `<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info><title>Test</title><id>http://example.org/test</id><updated>2020-01-01T00:00:00+00:00</updated></info>
+  <citation><layout><text value="cited"/></layout></citation>
+  <bibliography><layout><text value="Style of the test"/></layout></bibliography>
+</style>`;
+
+const templates = readdirSync(path.join(__dirname, '../textemplate'));
+const paperTemplates = {
+  typ: templates.filter(name => name.endsWith('.typ')),
+  tex: templates.filter(name => name.endsWith('.tex') && name !== 'dissertation.tex'),
+};
+
+test.each(['typ', 'tex'] as const)('the .%s templates share one "pandoc support" block', extension => {
+  const blocks = paperTemplates[extension].map(
+    name =>
+      readFileSync(path.join(__dirname, '../textemplate', name), 'utf-8').match(/---- pandoc support[^]*---- end of pandoc support/)?.[0]
+  );
+  expect(blocks[0]).toBeDefined();
+  expect(new Set(blocks).size).toBe(1);
+});
+
+const missing = ['typst --version', 'pdftotext -v'].some(program => spawnSync(program, { shell: true }).status === 127);
+(missing ? test.skip : test).each(paperTemplates.typ)(
+  '%s prints a paper for review, without the author if the review is blind',
+  async name => {
+    const table = `| Method | Value | Other |\n| - | - | - |\n| ${'long words '.repeat(20)} | $1 + 2$ | **bold text** |\n`;
+    const note = `---\ntitle: A title\nauthor: Zoe Quimbleton\nsubmission: true\n---\n\n# Results\n\nBody of the paper.\n\n${table}`;
+    const pdf = path.join(mkdtempSync(path.join(tmpdir(), 'paper-')), 'paper.pdf');
+    await convert('typst', note, `-o ${pdf} --pdf-engine=typst --template=../textemplate/${name}`);
+    const text = await exec(`pdftotext ${pdf} -`, { lineSeparator: '\n' });
+    expect(text).toContain('Body of the paper.');
+    expect(text).toContain('bold text');
+    const blind = paperOptions(path.parse(name).name, true).some(option => option.title === 'version');
+    expect(text.includes('Quimbleton')).toBe(!blind);
+  }
+);
+
+(missing ? test.skip : test).each(paperTemplates.typ)('%s finds a citation style in a folder such as the one of iCloud', async name => {
+  const dir = path.join(mkdtempSync(path.join(tmpdir(), 'paper-')), `my vault${' long name'.repeat(6)}`, 'iCloud~md~obsidian');
+  mkdirSync(dir, { recursive: true });
+  const csl = path.join(dir, 'my_style.csl');
+  writeFileSync(csl, STYLE);
+  writeFileSync(path.join(dir, 'refs.bib'), '@book{a, title={One Title}, author={Quimbleton, Zoe}, year={2020}}');
+  const args = `-M "csl=${csl}" -M "bibliography=${path.join(dir, 'refs.bib')}" --pdf-engine-opt=--root=/`;
+  await convert('typst', 'See [@a].', `-o "${dir}/paper.pdf" --pdf-engine=typst --template=../textemplate/${name} ${args}`);
+  expect(await exec(`pdftotext "${dir}/paper.pdf" -`, { lineSeparator: '\n' })).toContain('Style of the test');
+});
+
+const noLatex = spawnSync('kpsewhich llncs.cls', { shell: true }).status !== 0;
+(noLatex ? test.skip : test)('LaTeX prints wide tables with equations, merged cells and emoji', async () => {
+  const merged = [
+    '+---+-------+',
+    '| A | B     |',
+    '|   +---+---+',
+    '|   | C | D |',
+    '+===+===+===+',
+    '| x | y | z |',
+    '+---+---+---+',
+  ].join('\n');
+  const wide = `| Name $a + b$ | Notes |\n| --- | --- |\n| Gauss | The sum $a + b$ ✅ ⭐ ${'is in a long text '.repeat(9)} |`;
+  const pdf = path.join(mkdtempSync(path.join(tmpdir(), 'paper-')), 'paper.pdf');
+  await convert('latex', `# Results\n\n${wide}\n\n${merged}\n\nThe last line.`, `-o ${pdf} --template=../textemplate/lncs.tex`);
+  expect(readFileSync(pdf).length).toBeGreaterThan(1000);
 });

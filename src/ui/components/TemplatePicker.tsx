@@ -82,7 +82,7 @@ export default (props: {
           onChange={i => setColumns(COLUMNS[i])}
         />
       </div>
-      <div class="ex-gallery-groups">
+      <div class="ex-gallery-groups" ref={el => setTimeout(() => el.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' }))}>
         <For each={groups()} fallback={<div class="setting-item-description">{props.lang.noTemplate}</div>}>
           {group => <>
             <div class="ex-gallery-title">{group.title}</div>

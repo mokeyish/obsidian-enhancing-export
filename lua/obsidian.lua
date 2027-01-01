@@ -2,6 +2,13 @@
 local stringify = pandoc.utils.stringify
 local LATEX, TYPST = FORMAT == 'latex', FORMAT == 'typst'
 
+-- Return all text, also of the footnotes, which stringify leaves out. This is faster than a walk over each word.
+local function all_text(el)
+  local text = { stringify(el) }
+  el:walk({ Note = function(note) text[#text + 1] = stringify(note.content) end })
+  return table.concat(text, ' ')
+end
+
 -- Count the %% in the text. Code and math are not text.
 local function count(el)
   local n = 0
@@ -11,6 +18,7 @@ end
 
 -- Remove everything from one %% to the next one. Without a next one, the %% stays.
 local function strip(content)
+  if not all_text(content):find('%%', 1, true) then return content end
   local total, n = count(content), 0
   local function hidden() return n % 2 == 1 and n < total end
 
@@ -138,7 +146,10 @@ local function html(el)
 end
 
 -- Turn <br>, <img> and pairs such as <sub>2</sub> into what they mean.
+local has_html = false
+
 local function read_html(content)
+  if not has_html then return nil end
   local out, i = pandoc.Inlines({}), 1
   while i <= #content do
     local tag, close = html(content[i]), nil
@@ -291,6 +302,19 @@ local function Image(image)
   return image
 end
 
+-- Put pictures that share a paragraph in the middle, as a picture alone is.
+local function Para(para)
+  local pictures = 0
+  for _, el in ipairs(para.content) do
+    if el.t == 'Image' then pictures = pictures + 1 elseif el.t ~= 'Space' and el.t ~= 'SoftBreak' then return nil end
+  end
+  if pictures < 2 or not (LATEX or TYPST) then return nil end
+  local format = LATEX and 'latex' or 'typst'
+  para.content:insert(1, pandoc.RawInline(format, LATEX and '\\begin{center}' or '#align(center)['))
+  para.content:insert(pandoc.RawInline(format, LATEX and '\\end{center}' or ']'))
+  return para
+end
+
 -- What a cross reference can point at: the kind and the identifier, by the name in the note.
 local targets, wanted = {}, {}
 local crossref = false
@@ -306,6 +330,8 @@ local function take_block_id(content)
   return name
 end
 
+local environments = { align = true, equation = true, gather = true, multline = true, flalign = true, alignat = true, eqnarray = true }
+
 -- Number an equation. Return nil for one that LaTeX does not number, such as align*.
 local function equation(el, id)
   local text = (el.t == 'Math' or el.t == 'RawInline' and el.format == 'tex') and el.text
@@ -315,7 +341,7 @@ local function equation(el, id)
   end
   local label = '\\label{' .. id .. '}'
   local environment = text:match('^%s*\\begin{(%a+%*?)}')
-  if ({ align = true, equation = true, gather = true, multline = true, flalign = true, alignat = true, eqnarray = true })[environment] then
+  if environments[environment] then
     text = text:gsub('\\end{%a+}%s*$', function(close) return label .. close end)
   elseif environment and environment:match('%*$') then
     return nil
@@ -325,11 +351,46 @@ local function equation(el, id)
   return { pandoc.RawInline('latex', text) }
 end
 
+local taken = {} -- The labels of the equations, because Typst stops at the same one twice.
+
+-- Number an equation with a \label. In LaTeX, each line of align can have its own label, so leave those.
+local function labelled(el)
+  if el.t ~= 'Math' or el.mathtype ~= 'DisplayMath' or LATEX and environments[el.text:match('^%s*\\begin{(%a+)}')] then return nil end
+  local names = pandoc.List()
+  local text = el.text:gsub('%s*\\label%s*{([^}]*)}', function(name) names:insert(name); return '' end)
+  local id = names[1]
+  if not id then return nil end
+  if TYPST then id = id:gsub('[^%w_:.-]', '-') end
+  if TYPST and not id:match('^eq:') then id = 'eq:' .. id end -- Headings have labels too, but without a colon.
+  while taken[id] do id = id .. '-2' end
+  local numbered = equation(pandoc.Math('DisplayMath', text), id)
+  if not numbered then return nil end
+  taken[id] = true
+  for _, name in ipairs(names) do targets[name] = targets[name] or { id = id, kind = 'equation' } end
+  return numbered
+end
+
 local function has_caption(el) return stringify(el.caption.long) ~= '' end
+
+-- Return the label that labelled or the author gave to an equation.
+local function label_of(content)
+  local last = content[#content]
+  if TYPST then return #content == 3 and last.t == 'RawInline' and last.text:match('^<(.+)>%]$') end
+  return LATEX and #content == 1 and crossref and last.text and last.text:match('^%s*\\begin{.*\\label%s*{([^}]*)}')
+end
 
 -- Give a block the id that the links in the note use.
 local function identify(block, name)
-  if not wanted[name] or targets['^' .. name] then return block end
+  if not wanted[name] then return block end
+  if targets['^' .. name] then
+    targets['^' .. name].twice = true
+    return block
+  end
+  local label = (block.t == 'Para' or block.t == 'Plain') and label_of(block.content)
+  if label then
+    targets['^' .. name] = { id = label, kind = 'equation' }
+    return block
+  end
   local id, kind = 'block-' .. name, nil
   local numbered = (block.t == 'Para' or block.t == 'Plain') and #block.content == 1 and (LATEX or TYPST) and equation(block.content[1], id)
   if numbered then
@@ -352,7 +413,7 @@ end
 local function read_block_ids(blocks)
   local out = pandoc.Blocks({})
   for _, block in ipairs(blocks) do
-    local content = (block.t == 'Para' or block.t == 'Plain' or block.t == 'Header') and block.content
+    local content = (block.t == 'Para' or block.t == 'Plain' or block.t == 'Header') and stringify(block):find('%^[%w-]+$') and block.content
     local alone = content and #content == 1 and block.t == 'Para'
     local name = content and not (alone and #out == 0) and take_block_id(content)
     if name and alone then
@@ -404,7 +465,7 @@ local function read_equation_labels(content)
       out:extend(numbered)
       targets[id] = { id = id, kind = 'equation' }
     else
-      out:insert(el)
+      out:extend(labelled(el) or { el })
     end
   end
   return out
@@ -421,8 +482,28 @@ local function reference(target)
   return pandoc.RawInline('latex', name .. '\\ref{' .. id .. '}' .. (equations and ')' or ''))
 end
 
+-- Write the number for \eqref{eq:one} and \ref{eq:one} in Typst. LaTeX does it by itself.
+local function tex_reference(el)
+  local command, id = el.text:match('^%s*\\(%a+)%s*{([^}]*)}%s*$')
+  local target = TYPST and (command == 'eqref' or command == 'ref') and targets[id]
+  if not target or not target.kind then return nil end
+  if target.kind ~= 'equation' then return pandoc.RawInline('typst', '#ref(<' .. target.id .. '>, supplement: none)') end
+  local number = '#link(<%s>)[#context numbering("%s", ..counter(math.equation).at(<%s>))]'
+  return pandoc.RawInline('typst', number:format(target.id, command == 'eqref' and '(1)' or '1', target.id))
+end
+
+local embedded = {} -- The block ids of the notes whose text is in the PDF, by the name of the note.
+
+-- Return the part of a link after the #, if it goes to this note or to a note whose text is here too, and the block ids there.
+local function local_target(link)
+  local note, target = link.target:match('^([^#]*)#(.+)$')
+  if note == '' then return target end
+  local name = note and not note:match('^%a[%w+.-]*:') and decode(note):gsub('%.md$', ''):match('[^/]+$')
+  if name and embedded[name] then return target, name end
+end
+
 local function Link(link)
-  local target = link.target:match('^#(.+)')
+  local target, note = local_target(link)
   if not target then
     local dead = link.target == '' or is_wikilink(link) and not link.target:match('^%a+://')
     return dead and link.content or nil -- A PDF cannot open another note.
@@ -430,15 +511,18 @@ local function Link(link)
   if is_wikilink(link) then target = target:gsub('\\$', '') end
   if stringify(link) == link.target then link.content = { pandoc.Str(target) } end
   local block = targets[target]
+  if note and block and (block.twice or target:match('^%^') and not embedded[note][target]) then block = nil end
   if block and block.kind and stringify(link) == target then return reference(block) end
-  if ids[target] then return link end
+  if ids[target] and not note then return link end
   local name = decode(target)
+  local headings = note and headings:filter(function(h) return h.note == note end) or headings
   local id = block and block.id or find(headings, name, function(s) return s end) or find(headings, name, plain)
   if id then
     link.target = '#' .. id
     return link
   end
-  return (TYPST or target:sub(1, 1) == '^') and link.content or link -- Typst stops at a link without a target.
+  if is_wikilink(link) then io.stderr:write('No target for the link #' .. target .. '\n') end
+  return (TYPST or note or target:sub(1, 1) == '^') and link.content or link -- Typst stops at a link without a target.
 end
 
 -- Point @fig:one at the figure. A citation of a source stays.
@@ -487,8 +571,10 @@ local function script(code)
   return text and (code < 0x2080 and pandoc.Superscript or pandoc.Subscript) or nil, text
 end
 
+local marks = { [0x2611] = '\\checkmark', [0x2705] = '\\checkmark', [0x2713] = '\\checkmark', [0x2714] = '\\checkmark', [0x274C] = '\\times', [0x2717] = '\\times', [0x2718] = '\\times' }
+
 local function Str(str)
-  if not LATEX or not str.text:find('[\xCD-\xCF\xE2]') then return nil end
+  if not LATEX or not str.text:find('[\xCD-\xCF\xE2\xF0]') then return nil end
   local out, kind, run = pandoc.Inlines({}), nil, ''
   local function flush()
     if run == '' then return end
@@ -501,7 +587,13 @@ local function Str(str)
     local make, text = script(code)
     local letter = code >= 0x370 and code <= 0x3FF and not greek
     local sign = code == 0x2032 or code == 0x2113 or code == 0x211D or code >= 0x2194 and code <= 0x22FF
-    if code == 0x3BC and not greek then make, text = 'raw', '\\textmu{}' -- Upright, as in μm.
+    if marks[code] then make, text = 'math', marks[code] .. ' '
+    elseif code == 0xFE0F or code == 0x200D or code == 0x20E3 then text = '' -- Parts of an emoji.
+    elseif code >= 0x2600 and code <= 0x27BF and code ~= 0x2610 and code ~= 0x2612 -- pandoc prints the boxes of tasks.
+      or code >= 0x231A and code <= 0x23FF or code >= 0x2B00 and code <= 0x2BFF or code >= 0x1F000 and code <= 0x1FAFF then
+      io.stderr:write('LaTeX cannot print ' .. c .. '\n')
+      text = ''
+    elseif code == 0x3BC and not greek then make, text = 'raw', '\\textmu{}' -- Upright, as in μm.
     elseif not make and (letter or sign) and symbol(c) then make, text = 'math', symbol(c) .. ' ' end
     make, text = make or 'text', text or c
     if make ~= kind then flush() end
@@ -594,6 +686,12 @@ local function embed_notes(blocks, open, source)
       local part = clean(doc.blocks)
       if heading ~= '' then part = section(part, heading) end
       if not part then return nil end
+      name = name:match('[^/]*$')
+      embedded[name] = embedded[name] or {}
+      part = part:walk({
+        Header = function(h) h.attributes['obsidian-note'] = name; return h end,
+        Str = function(str) if str.text:match('^%^') then embedded[name][str.text] = true end end,
+      })
       return embed_notes(part, setmetatable({ [path] = true }, { __index = open }), path), false
     end,
   })
@@ -624,6 +722,19 @@ clean = function(blocks)
   })
 end
 
+-- Start the sections at level 1, because Obsidian shows the file name as the title. Name the sources.
+local function complete_paper(doc)
+  local top = 9
+  doc:walk({ Header = function(h) top = math.min(top, h.level) end })
+  doc = doc:walk({ Header = function(h) h.level = h.level - top + 1; return h end })
+  local last = doc.blocks[#doc.blocks]
+  local english = stringify(doc.meta.lang or 'en'):match('^en')
+  if not doc.meta['reference-section-title'] and english and not (last and last.t == 'Header') then
+    doc.meta['reference-section-title'] = pandoc.Inlines('References')
+  end
+  return doc
+end
+
 local function remember_figure(el)
   remember(el)
   if el.identifier ~= '' and has_caption(el) then targets[el.identifier] = { id = el.identifier, kind = el.t:lower() } end
@@ -635,16 +746,18 @@ return {
       crossref = doc.meta['resolve-references'] and (LATEX or TYPST) or false
       for key, value in pairs(doc.meta) do doc.meta[key] = strip_property(value) end
       doc.blocks = embed_notes(clean(doc.blocks), {}, '')
+      if pandoc.system.environment().OBSIDIAN_PAPER == 'true' then doc = complete_paper(doc) end
       doc:walk({
-        Link = function(link) wanted[decode(link.target):match('^#%^([%w-]+)') or ''] = true end,
-        Str = function(str) greek = greek or str.text:find(('[\xCD-\xCF][\x80-\xBF]'):rep(4)) ~= nil end,
+        Link = function(link) wanted[decode(local_target(link) or ''):match('^%^([%w-]+)') or ''] = true end,
+        RawInline = function() has_html = true end,
+        Str = LATEX and function(str) greek = greek or str.text:find(('[\xCD-\xCF][\x80-\xBF]'):rep(4)) ~= nil end or nil,
       })
       return doc
     end,
   },
   { Inlines = read_html, Table = read_caption },
   { Blocks = read_block_ids, BlockQuote = callout, Inlines = read_equation_labels },
-  { Figure = Figure },
+  { Figure = Figure, Para = Para },
   { Image = Image },
   {
     Header = function(h)
@@ -654,14 +767,15 @@ return {
         h.identifier = id .. '-' .. n
       end
       remember(h)
-      headings:insert({ text = stringify(h), level = h.level, id = h.identifier })
+      headings:insert({ text = stringify(h), level = h.level, id = h.identifier, note = h.attributes['obsidian-note'] })
+      h.attributes['obsidian-note'] = nil
       if id:match('^sec:') then targets[id] = { id = h.identifier, text = h.content } end
       return h
     end,
     Figure = remember_figure, Table = remember_figure,
     Div = remember, Span = remember, Image = remember, CodeBlock = remember, Code = remember,
   },
-  { Link = Link, Cite = Cite, Meta = Meta },
-  { Span = Span, Str = Str },
+  { Link = Link, Cite = Cite, Meta = Meta, RawInline = tex_reference, Math = tex_reference },
+  LATEX and { Span = Span, Str = Str } or {},
   { Meta = plain_keywords },
 }

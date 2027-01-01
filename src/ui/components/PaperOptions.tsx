@@ -1,4 +1,6 @@
 import { remote } from 'electron';
+import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { Platform } from 'obsidian';
 import { For, Match, Show, Switch } from 'solid-js';
@@ -30,9 +32,10 @@ export default (props: {
   };
 
   const browse = async (key: string, extensions: string[]) => {
+    const zotero = path.join(os.homedir(), 'Zotero', 'styles'); // Zotero keeps its citation styles here.
     const { canceled, filePaths } = await remote.dialog.showOpenDialog({
       properties: ['openFile'],
-      defaultPath: props.vaultDir,
+      defaultPath: key === 'csl' && fs.existsSync(zotero) ? zotero : props.vaultDir,
       filters: [{ name: extensions.join(', '), extensions }],
     });
     if (!canceled && filePaths.length > 0) {

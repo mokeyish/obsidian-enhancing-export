@@ -5,7 +5,8 @@ import process from 'process';
 import path from 'path';
 import argsParser from 'yargs-parser';
 import { Variables, ExportSetting, extractDefaultExtension as extractExtension, createEnv, templateKey } from './settings';
-import { insideQuotes } from './paper';
+import { insideQuotes, PAPERS } from './paper';
+import { templateName } from './templates';
 import { MessageBox } from './ui/message_box';
 import { Notice, TFile } from 'obsidian';
 import { exec, renderTemplate, getPlatformValue, embeddedFiles, embedPaths, sourceFormat, OBSIDIAN_EXTENSIONS, trimQuotes } from './utils';
@@ -172,6 +173,7 @@ export async function exportToOo(
 
   const names = vault.getFiles().map(file => file.name);
   env.OBSIDIAN_EMBEDS = JSON.stringify(embedPaths(embeds, slashedVaultDir, names));
+  env.OBSIDIAN_PAPER = `${typeof template === 'string' && templateName(template) in PAPERS}`; // Only papers number their sections.
 
   let pandocPath = pandoc.normalizePath(getPlatformValue(globalSetting.pandocPath));
 

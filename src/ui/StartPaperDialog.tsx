@@ -14,7 +14,7 @@ async function createPaper(app: App, name: string): Promise<TFile> {
     const file = normalizePath(`${folder}/${PAPERS[name].title} paper${n ? ` ${n}` : ''}.md`);
     return app.vault.getAbstractFileByPath(file) ? free(n + 1) : file;
   };
-  return app.vault.create(free(0), starter);
+  return app.vault.create(free(0), starter(name));
 }
 
 /** Show the templates. A click on one makes a paper for it and opens it. */
@@ -25,7 +25,8 @@ export const showStartPaper = (plugin: UniversalExportPlugin) =>
     const start = async (name: string) => {
       dispose();
       await plugin.presetTemplate(name);
-      await app.workspace.getLeaf().openFile(await createPaper(app, name));
+      // The source mode shows the authors as plain lines. Obsidian shows them as one line of code otherwise.
+      await app.workspace.getLeaf().openFile(await createPaper(app, name), { state: { mode: 'source', source: true } });
     };
     insert(document.body, () => <Modal app={app} title={lang.startPaper} onClose={dispose} classList={{ 'ex-export-dialog': true }}>
       <TemplatePicker open templates={templates} selected={null} lang={lang.paper} onChange={start} />

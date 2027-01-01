@@ -2,6 +2,7 @@ import type { ExecOptions } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { pdfEngine } from './paper';
 import { exec } from './utils';
 import semver from 'semver/preload';
 
@@ -49,8 +50,11 @@ export async function execPandoc(cmd: string, options?: ExecOptions, onWarning?:
   const aux = path.join(dir, 'input.aux');
   const read = () => (fs.existsSync(aux) ? fs.readFileSync(aux, 'utf8') : '');
   let warning = '';
+  // pdflatex packs each PNG again, and the highest level takes twice the time for files that are 2 to 8% smaller.
+  // TeX reads this and the name of its file as one line, so it must be the last option, and a name with a space stops it.
+  const level = pdfEngine(cmd).endsWith('pdflatex') && !os.tmpdir().includes(' ') ? ' "--pdf-engine-opt=\\pdfcompresslevel=6\\input"' : '';
   const run = async () => {
-    await exec(`${cmd} "--pdf-engine-opt=-output-directory=${dir}"`, options, w => (warning = w));
+    await exec(`${cmd} "--pdf-engine-opt=-output-directory=${dir}"${level}`, options, w => (warning = w));
     fs.rmSync(path.join(dir, 'input.pdf'), { force: true }); // Pandoc would return it for a note without pages.
   };
   try {

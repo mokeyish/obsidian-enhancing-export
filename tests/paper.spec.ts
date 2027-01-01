@@ -1,5 +1,6 @@
 import { execSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import {
   PAPERS,
@@ -7,7 +8,10 @@ import {
   Values,
   changedValues,
   chosenVersion,
+  previousVersion,
   hasCitations,
+  hasThanks,
+  hasUnreadableProperties,
   lacksBibliography,
   insideQuotes,
   missingFiles,
@@ -43,7 +47,7 @@ test('every included template has an entry, a preview, and reads the properties 
       expect({
         file,
         key,
-        read: source.includes(`$${key}$`) || source.includes(`(${key})$`) || key === SECTIONS[ext] || key === 'final',
+        read: source.includes(`$${key}$`) || source.includes(`(${key})$`) || ['final', 'csl', SECTIONS[ext]].includes(key),
       }).toEqual({
         file,
         key,
@@ -82,6 +86,17 @@ test('"Export with Previous" repeats a version that the user chose, and otherwis
   expect(chosenVersion('icml', { ...review, bibliography: 'refs.bib' }, { final: true })).toEqual(review);
   expect(chosenVersion('icml', { submission: true, final: false }, { final: false })).toEqual(review);
   expect(chosenVersion('icml', { ...startValues('icml', note) }, note)).toEqual({});
+});
+
+test('a version of the last export does not show the authors of a note that is now for review', () => {
+  const last = { lastVersion: { submission: false, final: true }, lastChanges: { file: 'a.md', values: {} } };
+  expect(previousVersion('a.md', {}, last)).toEqual(last.lastVersion);
+  expect(previousVersion('a.md', { submission: true }, last)).toEqual({});
+  // The note had it at the time, and the user chose another version.
+  const chosen = { ...last, lastChanges: { file: 'a.md', values: { submission: false } } };
+  expect(previousVersion('a.md', { submission: true }, chosen)).toEqual(last.lastVersion);
+  expect(previousVersion('b.md', { submission: true }, chosen)).toEqual({});
+  expect(previousVersion('b.md', {}, {})).toEqual({});
 });
 
 test('a bibliography turns on citations, unless the user already does that', () => {
@@ -237,4 +252,50 @@ test('a cleared text does not print the word false', () => {
 (process.platform === 'win32' ? test.skip : test)('a template name with special characters reaches the command unchanged', () => {
   const file = '/a/journal$draft`x`.typ';
   expect(execSync(`printf %s "${insideQuotes(file)}"`).toString()).toBe(file);
+});
+
+test('a citation style makes pandoc write the citations, and each template has its own', () => {
+  const note = { bibliography: 'refs.bib' };
+  const values = { ...note, csl: 'ieee.csl' };
+  expect(paperArguments('ieee', values, context({ note }))).toBe('--csl="ieee.csl" --citeproc');
+  expect(paperArguments('ieee', values, context({ note: values }))).toBe('');
+  const saved = rememberValues('ieee', values, note);
+  expect(startValues('ieee', note, saved).csl).toBe('ieee.csl');
+  expect(startValues('apa', note, saved).csl).toBeUndefined();
+  expect(missingFiles('ieee', values, context({ note }))).toEqual(['ieee.csl']);
+});
+
+test('Typst gets the full path of a bibliography that is not next to the note', () => {
+  const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'vault-'));
+  fs.writeFileSync(`${vault}/refs.bib`, '');
+  const args = (bibliography: string) =>
+    paperArguments('acm', { bibliography }, context({ note: { bibliography }, dirs: [vault, path.join(vault, 'papers')] }));
+  expect(args('refs.bib')).toBe(`-M "bibliography=${path.join(vault, 'refs.bib')}"`);
+  expect(args('../refs.bib')).toBe('');
+  expect(args('missing.bib')).toBe(''); // The error of Typst names it.
+  fs.writeFileSync(`${vault}/ieee.csl`, '');
+  const note = { bibliography: 'refs.bib', csl: 'ieee.csl' };
+  expect(paperArguments('acm', note, context({ note, dirs: [vault, path.join(vault, 'papers')] }))).toBe(
+    `-M "bibliography=${path.join(vault, 'refs.bib')}" -M "csl=${path.join(vault, 'ieee.csl')}"`
+  );
+  fs.rmSync(vault, { recursive: true });
+});
+
+test.each([
+  ['---\ntitle: Fast: new\n---\nText', true],
+  ['---\n---\nText\n\n---\n', false],
+  ['---\n\n---\nText', false],
+  ['Text\n\n---\na: b: c\n---\n', false],
+])('finds properties that Obsidian cannot read in %j', (note, expected) => {
+  expect(hasUnreadableProperties(note, {})).toBe(expected);
+  expect(hasUnreadableProperties(note, { title: 'Fast' })).toBe(false);
+});
+
+test.each([
+  ['# Acknowledgements', true],
+  ['Text\n\n## 5. Funding\n', true],
+  ['### Acknowledgment', true],
+  ['We thank them for the funding.\n\n# Methods', false],
+])('finds a section that can name the authors in %j', (note, expected) => {
+  expect(hasThanks(note)).toBe(expected);
 });

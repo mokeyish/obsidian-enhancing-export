@@ -28,6 +28,11 @@ interface Paper {
   options: PaperOption[];
 }
 
+export interface LastExport {
+  lastVersion?: Values;
+  lastChanges?: { file: string; values: Values };
+}
+
 export interface PaperContext {
   note: Values; // The properties of the note.
   typst: boolean;
@@ -67,6 +72,9 @@ const NUMBER_SECTIONS: PaperOption = {
     { set: { numbersections: true, 'section-numbering': '1.1.1.1.1' } },
   ],
 };
+
+// The standard of pandoc is author and year.
+const CITATION_STYLE: PaperOption = { title: 'citationStyle', info: 'citationStyleInfo', key: 'csl', extensions: ['csl'] };
 
 /** The included templates, by file name. */
 export const PAPERS: Record<string, Paper> = {
@@ -213,7 +221,7 @@ const text = (value: unknown): string => (value === undefined || value === null 
 export const optionKeys = (option: PaperOption): string[] => ('key' in option ? [option.key] : Object.keys(option.choices[0].set));
 
 // Journals decide on the section numbers, but the user's own templates can leave it open.
-const allOptions = (name: string | null): PaperOption[] => PAPERS[name]?.options ?? [NUMBER_SECTIONS];
+const allOptions = (name: string | null): PaperOption[] => [...(PAPERS[name]?.options ?? [NUMBER_SECTIONS]), CITATION_STYLE];
 
 /** List the options of a template for one format. */
 export const paperOptions = (name: string | null, typst: boolean): PaperOption[] =>
@@ -261,6 +269,10 @@ export function chosenVersion(name: string | null, values: Values, note: Values)
   return keys.some(k => values[k] !== note[k]) ? Object.fromEntries(keys.map(k => [k, values[k]])) : {};
 }
 
+/** Return the version of the last export, unless the note says since then that it is for a blind review. */
+export const previousVersion = (file: string, note: Values, { lastVersion, lastChanges }: LastExport): Values =>
+  note.submission === true && !(lastChanges?.file === file && 'submission' in lastChanges.values) ? {} : (lastVersion ?? {});
+
 /** Return the values that differ from those in the note, so that the next export of the same note can repeat them. */
 export const changedValues = (values: Values, note: Values): Values =>
   Object.fromEntries(
@@ -300,6 +312,8 @@ export const quote = (value: string, platform: string = process.platform): strin
 export const insideQuotes = (value: string, platform: string = process.platform): string =>
   platform === 'win32' ? value : quote(value, platform).slice(1, -1);
 
+const withSlashes = (file: string): string => (process.platform === 'win32' ? file.replaceAll('\\', '/') : file);
+
 /** Write a path for LaTeX, where # and % have a special meaning. */
 const latexPath = (file: string): string => file.replace(/[#%]/g, c => `\\csname ${c === '#' ? 'c_hash_str' : '@percentchar'}\\endcsname `);
 
@@ -324,6 +338,13 @@ export const hasCitations = (markdown: string): boolean =>
     markdown.replace(/^---\r?\n.*?\n---\r?\n|(`+|~~~+|%%).*?\1|\[\[.*?\]\]/gs, '')
   );
 
+/** Return whether a note has properties that Obsidian cannot read. pandoc stops at them. */
+export const hasUnreadableProperties = (markdown: string, note: Values): boolean =>
+  Object.keys(note).length === 0 && !!markdown.match(/^---\r?\n(.*?\n)??---\s*?(\n|$)/s)?.[1]?.trim();
+
+/** Return whether a note has a section that can show who wrote it. */
+export const hasThanks = (markdown: string): boolean => /^#+[ \t]+([\d.]+[ \t]+)?(acknowledge?ments?|funding)\b/im.test(markdown);
+
 /** Return whether nothing gives pandoc the sources: no property, no choice in the dialog and no argument. */
 export const lacksBibliography = (values: Values, { note, otherArguments }: PaperContext): boolean =>
   !text(values.bibliography) && !note.references && !/bibliography|--defaults|--metadata-file|(^|\s)-d\s/.test(otherArguments);
@@ -346,10 +367,10 @@ export function paperArguments(name: string | null, values: Values, context: Pap
       }
       if ('extensions' in option) {
         value = logo ?? ((value && findFile(value, dirs)) || value);
-        value = process.platform === 'win32' ? value.replaceAll('\\', '/') : value;
+        value = withSlashes(value);
       }
-      if (key === 'bibliography' && value) {
-        args.push(`--bibliography=${quote(value)}`);
+      if (['bibliography', 'csl'].includes(key) && value) {
+        args.push(`--${key}=${quote(value)}`);
       } else if ('extensions' in option && value && !typst) {
         args.push(`-V ${quote(`${key}=${latexPath(value)}`)}`); // -M would escape the path as text.
       } else {
@@ -359,9 +380,18 @@ export function paperArguments(name: string | null, values: Values, context: Pap
     }
   }
   const sources = [values.bibliography].flat().map(text).filter(Boolean);
-  const fromNote = text(values.bibliography) === text(note.bibliography);
+  const fromNote = ['bibliography', 'csl'].every(key => text(values[key]) === text(note[key]));
   // Typst itself makes the citations if the note sets a bibliography that it can read.
   const byTypst = typst && fromNote && sources.every(f => /\.(bib|ya?ml)$/i.test(f));
+  // It only looks next to the note.
+  const elsewhere = (file: string) => file && !findFile(file, dirs.slice(-1)) && findFile(file, dirs);
+  if (byTypst && sources.some(elsewhere)) {
+    args.push(...sources.map(f => `-M ${quote(`bibliography=${withSlashes(elsewhere(f) || f)}`)}`));
+  }
+  const style = byTypst && elsewhere(text(values.csl));
+  if (style) {
+    args.push(`-M ${quote(`csl=${withSlashes(style)}`)}`);
+  }
   // Without a template, a bibliography in the note had no effect before.
   const ignored = !name && fromNote && sources.some(f => !findFile(f, dirs));
   if (sources.length > 0 && !byTypst && !ignored && !typed(/--(citeproc|natbib|biblatex)|pandoc-citeproc|(^|\s)-[spNi]*C[spNi]*(\s|$)/)) {

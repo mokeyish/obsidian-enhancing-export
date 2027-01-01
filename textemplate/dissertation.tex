@@ -71,6 +71,8 @@ $if(beamerarticle)$
 \usepackage{beamerarticle} % needs to be loaded first
 $endif$
 \usepackage{amsmath,amssymb}
+\usepackage{bm}
+\ifdefined\pdfsuppressptexinfo\pdfsuppressptexinfo=-1 \fi % A picture can hold the name of its author.
 $if(linestretch)$
 \usepackage{setspace}
 $else$
@@ -257,6 +259,12 @@ $endif$
 \usepackage{etoolbox}
 \makeatletter
 \patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+% longtable forgets a figure at the top of its page, so the page would run off the paper.
+\ExplSyntaxOn % as in longtable.sty
+\patchcmd\LT@start{\global\@colroom\@colht}{}{}{}
+\ExplSyntaxOff
+\patchcmd\LT@output{\global\vsize\@colroom\copy}{\global\@colroom\@colht\global\advance\@colroom-\ht\LT@foot\global\vsize\@colroom\copy}{}{}
+\patchcmd\LT@output{\global\vsize\@colroom\setbox}{\global\@colroom\@colht\global\advance\@colroom-\ht\LT@foot\global\vsize\@colroom\setbox}{}{}
 \makeatother
 % Allow footnotes in longtable head/foot
 \IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}

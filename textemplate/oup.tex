@@ -20,6 +20,8 @@
 \@ifpackageloaded{amssymb}{}{\let\Bbbk\relax} % newtxmath also defines \Bbbk
 \makeatother
 \usepackage{amsmath,amssymb}
+\usepackage{bm}
+\ifdefined\pdfsuppressptexinfo\pdfsuppressptexinfo=-1 \fi % A picture can hold the name of its author.
 \usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage{etoolbox}
@@ -107,6 +109,12 @@ $endif$
 \makeatletter
 \@ifundefined{c@none}{\newcounter{none}}{} % for unnumbered tables, pandoc 3.8+
 \patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+% longtable forgets a figure at the top of its page, so the page would run off the paper.
+\ExplSyntaxOn % as in longtable.sty
+\patchcmd\LT@start{\global\@colroom\@colht}{}{}{}
+\ExplSyntaxOff
+\patchcmd\LT@output{\global\vsize\@colroom\copy}{\global\@colroom\@colht\global\advance\@colroom-\ht\LT@foot\global\vsize\@colroom\copy}{}{}
+\patchcmd\LT@output{\global\vsize\@colroom\setbox}{\global\@colroom\@colht\global\advance\@colroom-\ht\LT@foot\global\vsize\@colroom\setbox}{}{}
 \AtBeginDocument{\setlength{\LTcapwidth}{\linewidth}}
 % longtable cannot be used in two-column mode, so rebuild pandoc's tables there:
 % in the column if they fit, across both columns if not, and on a page of their
@@ -129,6 +137,8 @@ $endif$
 \cs_generate_variant:Nn \regex_extract_all:nnN { nV }
 \dim_new:N \l__pandoc_total_dim
 \dim_new:N \l__pandoc_free_dim
+\dim_new:N \l__pandoc_word_dim
+\seq_new:N \l__pandoc_cell_widths_seq
 % Move everything before the marker #1 out of the rows and into #2.
 \cs_new_protected:Npn \__pandoc_split:nN #1#2
   {
@@ -174,7 +184,7 @@ $endif$
   {
     \hbox_set:Nn \l__pandoc_table_box
       {
-        \RenewDocumentCommand \footnote { o m } { }
+        \RenewDocumentCommand \footnote { o +m } { }
         \RenewDocumentCommand \footnotemark { o } { }
         \cs_set_eq:NN \label \use_none:n
         \__pandoc_tabular:n {#1}
@@ -199,7 +209,7 @@ $endif$
   }
 % Pandoc sets column widths from the dashes in the note. If a cell is too wide for
 % its column, but every cell can fit on one line, make each column at least as wide
-% as its widest cell. In two-column mode, a table up to 20% too wide shrinks to fit.
+% as its widest cell, and otherwise as its longest word. In two-column mode, a table up to 20% too wide shrinks to fit.
 \cs_new_protected:Npn \__pandoc_widths:
   {
     \int_compare:nNnT { \l__pandoc_columns_int } > { 0 }
@@ -210,6 +220,34 @@ $endif$
   }
 \cs_new_protected:Npn \__pandoc_set_widths:
   {
+    \dim_set:Nn \l__pandoc_free_dim
+      { \linewidth - \tabcolsep * \int_eval:n { 2 * \l__pandoc_columns_int - 2 } }
+    \__pandoc_read_widths:N \__pandoc_widen:nn
+    \seq_clear:N \l__pandoc_cell_widths_seq
+    \__pandoc_if_wide:T
+      {
+        \__pandoc_if_picture:NF \l__pandoc_rows_tl
+          {
+            \__pandoc_if_picture:NF \l__pandoc_head_tl
+              {
+                \seq_set_eq:NN \l__pandoc_cell_widths_seq \l__pandoc_widths_seq
+                \__pandoc_read_widths:N \__pandoc_widen_words:nn
+              }
+          }
+      }
+    \__pandoc_if_wide:F { \__pandoc_share: }
+  }
+% The width of a picture can depend on the column, so it has none of its own.
+\cs_new_protected:Npn \__pandoc_if_picture:NF #1#2
+  { \exp_args:NnV \regex_match:nnF { \c{includegraphics} } #1 {#2} }
+\prg_new_protected_conditional:Npnn \__pandoc_if_wide: { T , F }
+  {
+    \dim_compare:nNnTF { \l__pandoc_total_dim } > { \legacy_if:nTF { @twocolumn } { 1.2 } { 1 } \l__pandoc_free_dim }
+      { \prg_return_true: } { \prg_return_false: }
+  }
+% Measure the cells with #1, and the words of the header.
+\cs_new_protected:Npn \__pandoc_read_widths:N #1
+  {
     \seq_clear:N \l__pandoc_widths_seq
     \prg_replicate:nn { \l__pandoc_columns_int }
       { \seq_put_right:Nn \l__pandoc_widths_seq { 0pt } }
@@ -218,40 +256,115 @@ $endif$
       {
         \seq_set_split:Nnn \l__pandoc_cells_seq { & } {##1}
         \seq_clear:N \l_tmpa_seq
-        \seq_map_pairwise_function:NNN \l__pandoc_cells_seq \l__pandoc_widths_seq \__pandoc_widen:nn
+        \seq_map_pairwise_function:NNN \l__pandoc_cells_seq \l__pandoc_widths_seq #1
         % The part after the last row has no cells.
         \int_compare:nNnT { \seq_count:N \l_tmpa_seq } = { \l__pandoc_columns_int }
           { \seq_set_eq:NN \l__pandoc_widths_seq \l_tmpa_seq }
       }
+    \tl_if_in:NnF \l__pandoc_head_tl { \multicolumn }
+      { \__pandoc_if_picture:NF \l__pandoc_head_tl { \__pandoc_read_header: } }
     \dim_zero:N \l__pandoc_total_dim
     \seq_map_inline:Nn \l__pandoc_widths_seq { \dim_add:Nn \l__pandoc_total_dim {##1} }
-    \dim_set:Nn \l__pandoc_free_dim
-      { \linewidth - \tabcolsep * \int_eval:n { 2 * \l__pandoc_columns_int - 2 } }
-    \dim_compare:nNnF { \l__pandoc_total_dim } > { \legacy_if:nTF { @twocolumn } { 1.2 } { 1 } \l__pandoc_free_dim }
-      { \__pandoc_share: }
+  }
+\cs_new_protected:Npn \__pandoc_read_header:
+  {
+    \seq_set_split:NnV \l__pandoc_cells_seq { & } \l__pandoc_head_tl
+    \seq_clear:N \l_tmpa_seq
+    \seq_map_pairwise_function:NNN \l__pandoc_cells_seq \l__pandoc_widths_seq \__pandoc_widen_header:nn
+    \int_compare:nNnT { \seq_count:N \l_tmpa_seq } = { \l__pandoc_columns_int }
+      { \seq_set_eq:NN \l__pandoc_widths_seq \l_tmpa_seq }
+  }
+\cs_new_protected:Npn \__pandoc_measure_cell:
+  {
+    \legacy_if:nT { @twocolumn } { \small }
+    \RenewDocumentCommand \footnote { o +m } { }
+    \RenewDocumentCommand \footnotemark { o } { }
+    \cs_set_eq:NN \label \use_none:n
   }
 \cs_new_protected:Npn \__pandoc_widen:nn #1#2
   {
-    \hbox_set:Nn \l__pandoc_table_box
-      {
-        \legacy_if:nT { @twocolumn } { \small }
-        \RenewDocumentCommand \footnote { o m } { }
-        \RenewDocumentCommand \footnotemark { o } { }
-        \cs_set_eq:NN \label \use_none:n
-        #1
-      }
-    \seq_put_right:Ne \l_tmpa_seq { \dim_max:nn {#2} { \box_wd:N \l__pandoc_table_box + 1pt } }
+    \hbox_set:Nn \l__pandoc_table_box { \__pandoc_measure_cell: #1 }
+    \seq_put_right:Ne \l_tmpa_seq
+      { \dim_max:nn {#2} { \dim_min:nn { 800pt } { \box_wd:N \l__pandoc_table_box + 1pt } } }
   }
-% New width = widest cell + pandoc's share of the space that is left.
+% Typeset the cell in a column without width, and take the widest line.
+\cs_new_protected:Npn \__pandoc_widen_words:nn #1#2
+  {
+    \dim_gset:Nn \g_tmpa_dim {#2}
+    \vbox_set:Nn \l_tmpa_box
+      {
+        \__pandoc_measure_cell:
+        \tex_everypar:D { }
+        \dim_zero:N \tex_hsize:D
+        \dim_zero:N \linewidth
+        \raggedright
+        \dim_zero:N \tex_parindent:D
+        \dim_set_eq:NN \tex_hfuzz:D \c_max_dim
+        \int_set:Nn \tex_hyphenpenalty:D { 10000 }
+        \int_set:Nn \tex_exhyphenpenalty:D { 10000 }
+        \int_set:Nn \tex_binoppenalty:D { 10000 }
+        \int_set:Nn \tex_relpenalty:D { 10000 }
+        \mode_leave_vertical: #1 \tex_par:D % the package lineno changes \par
+        \box_set_to_last:N \l_tmpa_box
+        \bool_until_do:nn { \box_if_empty_p:N \l_tmpa_box }
+          {
+            \hbox_set:Nn \l_tmpa_box { \hbox_unpack_drop:N \l_tmpa_box }
+            \dim_gset:Nn \g_tmpa_dim
+              { \dim_max:nn { \g_tmpa_dim } { \dim_min:nn { 800pt } { \box_wd:N \l_tmpa_box + 1pt } } }
+            \tex_unskip:D \tex_unpenalty:D
+            \box_set_to_last:N \l_tmpa_box
+          }
+      }
+    \seq_put_right:Ne \l_tmpa_seq { \dim_use:N \g_tmpa_dim }
+  }
+% pandoc writes a cell of the header as \begin{minipage}[b]{\linewidth}\raggedright text \end{minipage}.
+\cs_new_protected:Npn \__pandoc_widen_header:nn #1#2
+  {
+    \regex_extract_once:nnNTF { \c{ragged(?:right|left)|centering} ([^\c{begin}]*?) \c{end} } {#1} \l__pandoc_parts_seq
+      { \exp_args:Ne \__pandoc_widen_words:nn { \seq_item:Nn \l__pandoc_parts_seq { 2 } } {#2} }
+      { \seq_put_right:Nn \l_tmpa_seq {#2} }
+  }
+% New width = widest cell + pandoc's share of the space that is left. If the cells do not fit
+% on one line: longest word + what the widest cell needs more, the smallest needs first.
 \cs_new_protected:Npn \__pandoc_share:
   {
     \regex_extract_all:nVN { \c{real} \cB. [^\cE.]* \cE. } \l__pandoc_spec_tl \l__pandoc_shares_seq
     \bool_set_false:N \l_tmpa_bool
     \seq_map_pairwise_function:NNN \l__pandoc_shares_seq \l__pandoc_widths_seq \__pandoc_check:nn
+    \seq_if_empty:NF \l__pandoc_cell_widths_seq
+      {
+        \seq_clear:N \l__pandoc_shares_seq
+        \seq_map_pairwise_function:NNN \l__pandoc_cell_widths_seq \l__pandoc_widths_seq \__pandoc_need:nn
+        \seq_set_eq:NN \l_tmpa_seq \l__pandoc_shares_seq
+        \seq_sort:Nn \l_tmpa_seq
+          { \dim_compare:nNnTF {##1} > {##2} { \sort_return_swapped: } { \sort_return_same: } }
+        \dim_set:Nn \l__pandoc_word_dim { \dim_max:nn { 1pt } { \l__pandoc_free_dim - \l__pandoc_total_dim } }
+        \int_set_eq:NN \l_tmpa_int \l__pandoc_columns_int
+        \seq_map_inline:Nn \l_tmpa_seq
+          {
+            \dim_set:Nn \l_tmpa_dim { \l__pandoc_word_dim / \l_tmpa_int }
+            \dim_compare:nNnT {##1} > { \l_tmpa_dim } { \seq_map_break: }
+            \dim_sub:Nn \l__pandoc_word_dim {##1}
+            \int_decr:N \l_tmpa_int
+          }
+        \seq_set_map_e:NNn \l__pandoc_shares_seq \l__pandoc_shares_seq
+          {
+            { }
+            {
+              \fp_eval:n
+                {
+                  min ( \dim_to_fp:n {##1}, \dim_to_fp:n { \l_tmpa_dim } )
+                  / max ( 1, \dim_to_fp:n { \l__pandoc_free_dim - \l__pandoc_total_dim } )
+                }
+            }
+          }
+      }
     \bool_if:NT \l_tmpa_bool
       { \seq_map_pairwise_function:NNN \l__pandoc_shares_seq \l__pandoc_widths_seq \__pandoc_share:nn }
     \regex_replace_all:nnN { \c{pandocreal} } { \c{real} } \l__pandoc_spec_tl
   }
+\cs_new_protected:Npn \__pandoc_need:nn #1#2
+  { \seq_put_right:Ne \l__pandoc_shares_seq { \dim_eval:n { #1 - #2 } } }
 \cs_new_protected:Npn \__pandoc_check:nn #1#2
   {
     \dim_compare:nNnT {#2} > { \use_ii:nn #1 \l__pandoc_free_dim }
@@ -543,6 +656,10 @@ $endif$
 \makeatother
 %% ---- end of pandoc support ---------------------------------------------------
 
+\makeatletter
+% The class loads the package footnote, which stops at a footnote of two paragraphs in a table.
+\long\expandafter\def\expandafter\fn@fntext\expandafter#\expandafter1\expandafter{\fn@fntext{#1}}
+\makeatother
 $for(header-includes)$
 $header-includes$
 $endfor$

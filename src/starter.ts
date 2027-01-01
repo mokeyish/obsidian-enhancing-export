@@ -1,9 +1,4 @@
-/** The text of a new paper, which works with every template. The dialog remembers the bibliography, so it is not here. */
-export default `---
-title: "Your title"
-abstract: "Say in a few sentences what you did, how, and what you found."
-keywords: [first keyword, second keyword]
-authors:
+const AUTHORS = `authors:
   - name: First Author
     affiliation: Department
     institution: University
@@ -17,7 +12,24 @@ authors:
     address: City
     country: Country
     email: second@example.com
-reference-section-title: References
+`;
+
+// The cover page shows the four texts below each other.
+const DISSERTATION = `author: Your Name
+text1: Doctor of Philosophy
+text2: Your school
+text3: Your university
+text4: Year
+acknowledgements: "Thank the people who helped you."
+declaration: "I declare that I wrote this thesis myself."
+`;
+
+/** Return the text of a new paper. The dialog remembers the bibliography, so it is not here. */
+export default (name: string): string => `---
+title: "Your title"
+abstract: "Say in a few sentences what you did, how, and what you found."
+keywords: [first keyword, second keyword]
+${name === 'dissertation' ? DISSERTATION : AUTHORS}reference-section-title: References
 ---
 
 # Introduction

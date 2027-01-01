@@ -34,7 +34,8 @@ export function getPlatformValue<T>(obj: PlatformValue<T>, platform?: PlatformKe
 }
 
 /** Read a list, a quote or a heading after a text without an empty line, and ==marks==, as Obsidian does. */
-export const OBSIDIAN_EXTENSIONS = '+mark+lists_without_preceding_blankline-blank_before_header-blank_before_blockquote';
+export const OBSIDIAN_EXTENSIONS =
+  '+mark+lists_without_preceding_blankline-blank_before_header-blank_before_blockquote-multiline_tables-simple_tables';
 
 /** Find the file that Obsidian shows for each embed, by note and then by link, also inside an embedded note. */
 export function embeddedFiles(note: TFile, cache: MetadataCache): Map<TFile, Map<string, TFile>> {

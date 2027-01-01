@@ -93,7 +93,7 @@
 }
 
 .ex-gallery-groups {
-  max-height: 420px;
+  max-height: min(480px, 60vh); /* This shows the start of the second group. */
   overflow: auto;
   margin-top: var(--size-4-2);
 }

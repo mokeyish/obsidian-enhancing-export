@@ -5,7 +5,7 @@ import { batch, createSignal, createRoot, onCleanup, createMemo, untrack, create
 import { insert } from 'solid-js/web';
 import type UniversalExportPlugin from '../main';
 import { createEnv, extractDefaultExtension as extractExtension, isTypst, templateKey } from '../settings';
-import { COMMON_OPTIONS, PAPERS, Values, changedValues, chosenVersion, hasCitations, lacksBibliography, missingFiles, paperArguments, paperOptions, pdfEngine, rememberValues, sharedValues, startValues } from '../paper';
+import { COMMON_OPTIONS, PAPERS, Values, changedValues, chosenVersion, hasCitations, hasThanks, hasUnreadableProperties, lacksBibliography, missingFiles, paperArguments, paperOptions, pdfEngine, previousVersion, rememberValues, sharedValues, startValues } from '../paper';
 import { findMissingLatexFiles, isInstalled, templateName } from '../templates';
 import { setPlatformValue, getPlatformValue, trimQuotes } from '../utils';
 import { exportToOo } from '../exporto0o';
@@ -17,6 +17,7 @@ import TemplatePicker, { Template } from './components/TemplatePicker';
 
 const LATEX_PDF = 'PDF';
 const TYPST_PDF = 'PDF (Typst)';
+const WEBSITES: Record<string, string> = { pandoc: 'pandoc.org', typst: 'typst.app/open-source' };
 
 
 const Dialog = (props: { plugin: UniversalExportPlugin, currentFile: TFile, onClose?: () => void }) => {
@@ -98,9 +99,8 @@ const Dialog = (props: { plugin: UniversalExportPlugin, currentFile: TFile, onCl
   // The options of the template.
   const context = createMemo(() => plugin.getPaperContext(setting(), currentFile, extraArguments()));
   const [values, setValues] = createSignal<Values>({});
-  // Start again with "For review" after such an export of this note, so that the authors do not show by accident.
-  const { lastChanges, lastVersion } = globalSetting;
-  let edited: Values = lastChanges?.file === currentFile.path && lastVersion?.submission ? lastVersion : {};
+  // Start with the version of the last export of this note.
+  let edited: Values = globalSetting.lastChanges?.file === currentFile.path ? previousVersion(currentFile.path, untrack(context).note, globalSetting) : {};
   const changeValues = (changed: Values) => {
     edited = { ...edited, ...changed };
     setValues(v => ({ ...v, ...changed }));
@@ -117,8 +117,9 @@ const Dialog = (props: { plugin: UniversalExportPlugin, currentFile: TFile, onCl
     env
   ).then(setMissingLatexFiles);
 
-  const [cites, setCites] = createSignal(false);
-  currentFile.vault.cachedRead(currentFile).then(text => setCites(hasCitations(text)));
+  const [content, setContent] = createSignal('');
+  currentFile.vault.cachedRead(currentFile).then(setContent);
+  const cites = createMemo(() => hasCitations(content()));
 
   const engineInfo = () => {
     if (!isTypst(setting()) && !template()) {
@@ -132,16 +133,20 @@ const Dialog = (props: { plugin: UniversalExportPlugin, currentFile: TFile, onCl
 
   const warnings = createMemo(() => {
     const programs = missingPrograms(exportType());
-    const notFound = programs.length > 0 && lang.paper.programNotFound(programs.map(p => p.endsWith('latex') ? `LaTeX (${p})` : p).join(', '));
+    const notFound = programs.length > 0 && lang.paper.programNotFound(programs.map(p => p.endsWith('latex') ? `LaTeX (${p}, tug.org/texlive)` : WEBSITES[p] ? `${p} (${WEBSITES[p]})` : p).join(', '));
     if (!key()) {
       return [notFound].filter(o => o);
     }
     const paper = PAPERS[template()];
-    const properties = paper ? ['title', 'abstract'].filter(k => !context().note[k]) : [];
+    const unreadable = hasUnreadableProperties(content(), context().note);
+    const blind = values().submission === true && paperOptions(template(), context().typst).some(o => o.title === 'version');
+    const properties = paper && !unreadable ? ['title', 'abstract'].filter(k => !context().note[k]) : [];
     const files = missingFiles(template() ?? null, values(), context());
     const latexFiles = paper && !context().typst && extension() === '.pdf' ? paper.latexFiles.filter(f => missingLatexFiles().includes(f)) : [];
     return [
       notFound,
+      unreadable && lang.paper.unreadableProperties,
+      blind && hasThanks(content()) && lang.paper.notBlind,
       cites() && lacksBibliography(values(), context()) && lang.paper.noBibliography,
       properties.length > 0 && lang.paper.missingProperties(properties.join(', ')),
       files.length > 0 && lang.paper.missingFile(files.join(', ')),
