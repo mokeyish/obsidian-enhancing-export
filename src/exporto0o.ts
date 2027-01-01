@@ -1,6 +1,7 @@
 import * as ct from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
+import { randomUUID } from 'crypto';
 import process from 'process';
 import path from 'path';
 import argsParser from 'yargs-parser';
@@ -95,7 +96,7 @@ export async function exportToOo(
   const embedDirs = [...new Set([...embeds.keys()].slice(1).map(file => path.join(vaultDir, path.dirname(file.path))))].join(
     path.delimiter
   );
-  const mediaDir = path.join(os.tmpdir(), `${manifest.id}-${Date.now()}`);
+  const mediaDir = path.join(os.tmpdir(), `${manifest.id}-${randomUUID()}`);
 
   const key = templateKey(setting);
   const template = options?.[key];
@@ -210,8 +211,8 @@ export async function exportToOo(
 
   try {
     variables.fromFormat = sourceFormat(await currentFile.vault.cachedRead(currentFile), app.vault.config.useMarkdownLinks);
+    fs.mkdirSync(mediaDir, { mode: 0o700 }); // Other users of the computer must not read the note.
     // A file, because Linux limits the size of an environment variable.
-    fs.mkdirSync(mediaDir, { recursive: true });
     fs.writeFileSync(env.OBSIDIAN_EMBEDS, JSON.stringify(embedPaths(embeds, slashedVaultDir, names)));
     cmd = renderTemplate(cmd, variables);
     const args = argsParser(cmd.match(/(?:[^\s"]+|"[^"]*")+/g), {

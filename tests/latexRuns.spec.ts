@@ -26,6 +26,7 @@ const runs = async (note: string, engine = 'pdflatex') => {
   return fs.readFileSync(file('runs'), 'utf8').trim().split('\n');
 };
 
+beforeEach(() => fs.writeFileSync(file('note'), ''));
 afterEach(deleteLatexFolders);
 afterAll(() => fs.rmSync(dir, { recursive: true }));
 
