@@ -4,7 +4,7 @@ export default {
   exportToOo: 'Экспорт в...',
   exportSuccessNotice: strTpl`Файл ${0} успешно экспортирован!`,
   exportCommandOutputMessage: strTpl`Команда: ${0}`,
-  exportErrorOutputMessage: strTpl`Команда: ${0}, Ошибка: ${1}`,
+  exportFailed: 'Не удалось экспортировать',
   exportWithPrevious: 'Экспортировать как предыдущий',
   pleaseOpenFile: 'Пожалуйста, сначала откройте файл.',
   preparing: strTpl`генерируется "${0}"...`,
@@ -23,6 +23,9 @@ export default {
     no: 'Нет',
     ok: 'Ок',
     cancel: 'Отменить',
+    copyCommand: 'Копировать команду',
+    copyError: 'Копировать ошибку',
+    copied: 'Скопировано',
   },
   overwriteConfirmationDialog: {
     replace: 'Заменить',

@@ -4,7 +4,7 @@ export default {
   exportToOo: 'Export to...',
   exportSuccessNotice: strTpl`Export file ${0} success!`,
   exportCommandOutputMessage: strTpl`Command: ${0}`,
-  exportErrorOutputMessage: strTpl`Command: ${0}，Error:${1}`,
+  exportFailed: 'The export failed',
   exportWithPrevious: 'Export with Previous',
   pleaseOpenFile: 'Please open a file first.',
   preparing: strTpl`generating "${0}"...`,
@@ -23,6 +23,9 @@ export default {
     no: 'No',
     ok: 'Ok',
     cancel: 'Cancel',
+    copyCommand: 'Copy command',
+    copyError: 'Copy error',
+    copied: 'Copied',
   },
   overwriteConfirmationDialog: {
     replace: 'Replace',

@@ -67,6 +67,15 @@ export function exec(cmd: string, options?: ExecOptions): Promise<string> {
   });
 }
 
+/** Return an error without the command, which exec writes in front of the reason. */
+export function errorReason(error: unknown, cmd: string): string {
+  return (
+    String(error)
+      .replace(`Error: Command failed: ${cmd}`, () => '')
+      .trim() || String(error).trim()
+  );
+}
+
 export function joinEnvPath(...paths: string[]) {
   switch (process.platform) {
     case 'win32':
