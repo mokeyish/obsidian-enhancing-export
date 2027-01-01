@@ -66,7 +66,8 @@ export default class UniversalExportPlugin extends Plugin {
               if (key) {
                 const name = templateName(options[key] as string);
                 const context = this.getPaperContext(setting, file);
-                options.paperArguments = paperArguments(name, startValues(name, context.note, this.settings.paperOptions), context);
+                const values = { ...startValues(name, context.note, this.settings.paperOptions), ...this.settings.lastVersion };
+                options.paperArguments = paperArguments(name, values, context);
               }
               await exportToOo(this, file, getPlatformValue(this.settings.lastExportDirectory), undefined, setting, undefined, options);
               return;

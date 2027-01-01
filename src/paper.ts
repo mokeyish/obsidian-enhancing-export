@@ -230,6 +230,14 @@ export function rememberValues(name: string | null, values: Values, note: Values
   return { ...saved, [`${name}`]: remember(`${name}`, allOptions(name)), [COMMON]: remember(COMMON, COMMON_OPTIONS) };
 }
 
+/** Return the version if the user chose another one than the note has, so that the next export can repeat it. */
+export function chosenVersion(name: string | null, values: Values, note: Values): Values {
+  const keys = allOptions(name)
+    .filter(o => o.forget)
+    .flatMap(optionKeys);
+  return keys.some(k => values[k] !== note[k]) ? Object.fromEntries(keys.map(k => [k, values[k]])) : {};
+}
+
 /** Find a file by its relative path. Return undefined if there is none. */
 export function findFile(file: string, dirs: string[]): string | undefined {
   return (path.isAbsolute(file) ? [file] : dirs.map(d => path.join(d, file))).find(f => fs.existsSync(f));

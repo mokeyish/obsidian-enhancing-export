@@ -74,7 +74,7 @@ $endfor$
   ,captions=tableheading
 ]{$if(beamer)$$documentclass$$else$$if(book)$scrbook$elseif(has-chapters)$scrbook$else$scrartcl$endif$$endif$}
 % Author names, from "author" or from the "authors" list used by the paper templates
-\newcommand{\authornames}{$if(author)$$for(author)$$author$$sep$, $endfor$$else$$for(authors)$$if(authors.name)$$authors.name$$else$$authors$$endif$$sep$, $endfor$$endif$}
+\newcommand{\authornames}{$if(author)$$for(author)$$if(author.name)$$author.name$$else$$author$$endif$$sep$, $endfor$$else$$for(authors)$$if(authors.name)$$authors.name$$else$$authors$$endif$$sep$, $endfor$$endif$}
 $if(beamer)$
 $if(background-image)$
 \usebackgroundtemplate{%
@@ -574,6 +574,11 @@ $if(author-meta)$
 $elseif(authors)$
   pdfauthor={\authornames},
 $endif$
+$for(author)$
+$if(author.name)$
+  pdfauthor={\authornames},
+$endif$
+$endfor$
 $if(lang)$
   pdflang={$lang$},
 $endif$
@@ -609,7 +614,7 @@ $else$
 $endif$
 \subtitle{$subtitle$}
 $endif$
-\author{$for(author)$$author$$sep$ \and $endfor$}
+\author{$for(author)$$if(author.name)$$author.name$$else$$author$$endif$$sep$ \and $endfor$}
 $if(date)$
   \date{$date$}
 $else$

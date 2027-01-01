@@ -59,6 +59,7 @@ export interface UniversalExportPluginSettings {
   lastExportOptions?: Record<string, Record<string, unknown>>; // options of the last export, by export type
   lastPdfType?: string; // the PDF type of the last export: LaTeX or Typst
   paperOptions?: Record<string, Record<string, unknown>>; // remembered options of each template, see src/paper.ts
+  lastVersion?: Record<string, unknown>; // the version chosen in the last export, for "Export with Previous"
 
   showExportProgressBar?: boolean;
 }

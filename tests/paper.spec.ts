@@ -5,6 +5,7 @@ import {
   PAPERS,
   PaperContext,
   Values,
+  chosenVersion,
   optionKeys,
   paperArguments,
   paperOptions,
@@ -67,6 +68,14 @@ test('the version always starts from the note, and the other values are remember
   expect(startValues('elsevier', { journal: 'Nature' }, saved).journal).toBe('Nature');
   // A value that comes from the note is not remembered for other notes.
   expect(startValues('oup', {}, rememberValues('oup', { journal: 'Cell' }, { journal: 'Cell' })).journal).toBeUndefined();
+});
+
+test('"Export with Previous" repeats a version that the user chose, and otherwise follows the note', () => {
+  const note = { submission: false, final: true };
+  const review = { submission: true, final: false };
+  expect(chosenVersion('icml', { ...review, bibliography: 'refs.bib' }, { final: true })).toEqual(review);
+  expect(chosenVersion('icml', { submission: true, final: false }, { final: false })).toEqual(review);
+  expect(chosenVersion('icml', { ...startValues('icml', note) }, note)).toEqual({});
 });
 
 test('a bibliography turns on citations, unless the user already does that', () => {

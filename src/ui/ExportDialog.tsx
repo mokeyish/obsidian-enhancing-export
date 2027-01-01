@@ -4,7 +4,7 @@ import { batch, createSignal, createRoot, onCleanup, createMemo, untrack, create
 import { insert } from 'solid-js/web';
 import type UniversalExportPlugin from '../main';
 import { createEnv, extractDefaultExtension as extractExtension, isTypst, templateKey } from '../settings';
-import { COMMON_OPTIONS, PAPERS, Values, missingFiles, paperArguments, paperOptions, rememberValues, sharedValues, startValues } from '../paper';
+import { COMMON_OPTIONS, PAPERS, Values, chosenVersion, missingFiles, paperArguments, paperOptions, rememberValues, sharedValues, startValues } from '../paper';
 import { findMissingLatexFiles, templateName } from '../templates';
 import { setPlatformValue, getPlatformValue, } from '../utils';
 import { exportToOo } from '../exporto0o';
@@ -177,6 +177,7 @@ const Dialog = (props: { plugin: UniversalExportPlugin, currentFile: TFile, onCl
         }
         if (key()) {
           globalSetting.paperOptions = rememberValues(paper.name, paper.values, paper.context.note, globalSetting.paperOptions);
+          globalSetting.lastVersion = chosenVersion(paper.name, paper.values, paper.context.note);
         }
         await plugin.saveSettings();
         props.onClose && props.onClose();

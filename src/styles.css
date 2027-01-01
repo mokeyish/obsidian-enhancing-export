@@ -11,6 +11,10 @@
   width: min(700px, 95vw);
 }
 
+.ex-export-dialog .setting-item-heading {
+  padding-inline: 0;
+}
+
 .ex-template {
   display: flex;
   align-items: center;
