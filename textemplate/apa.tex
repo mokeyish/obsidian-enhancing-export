@@ -522,6 +522,28 @@ $if(verbatim-in-note)$
 \usepackage{fancyvrb}
 \AtBeginDocument{\VerbatimFootnotes}
 $endif$
+% Notes to the authors. Most styles lose or repeat a \footnote in the title, so print a symbol
+% there and the text after the title. The affiliations have numbers.
+\makeatletter
+\MakeRobust\footnote % some classes write the names to a file
+\newcounter{pandocnote}
+\newcommand{\pandocauthornotes}{}
+\newcommand{\pandocnotemark}[1]{\ensuremath{\ifcase#1\or\dagger\or\ddagger\or\mathsection\or\mathparagraph
+  \or\dagger\dagger\or\ddagger\ddagger\or\mathsection\mathsection\or\mathparagraph\mathparagraph\else#1\fi}}
+\newcommand{\pandocnotetext}[2]{{\def\thefootnote{\pandocnotemark{#1}}\footnotetext[#1]{#2}}}
+\newcommand{\pandocaddnote}[2]{\g@addto@macro\pandocauthornotes{\pandocnotetext{#1}{#2}}}
+\NewDocumentCommand{\pandocnote}{m}{%
+  \@ifundefined{pandocnote@\detokenize{#1}}{%
+    \stepcounter{pandocnote}%
+    \expandafter\xdef\csname pandocnote@\detokenize{#1}\endcsname{\arabic{pandocnote}}%
+    \expandafter\pandocaddnote\expandafter{\number\value{pandocnote}}{#1}}{}%
+  \textsuperscript{\pandocnotemark{\csname pandocnote@\detokenize{#1}\endcsname}}}
+\NewDocumentCommand{\pandocname}{m}{{\let\footnote\pandocnote#1}}
+\NewDocumentCommand{\pandocplainname}{m}{{\let\footnote\@gobble\let\pandocname\@firstofone#1}}
+\newcommand{\pandocpdfnames}{\pdfstringdefDisableCommands{%
+  \let\footnote\@gobble\let\pandocname\@firstofone\let\pandocplainname\@firstofone}}
+\IfPackageLoadedTF{hyperref}{\pandocpdfnames}{\AddToHook{package/hyperref/after}{\pandocpdfnames}}
+\makeatother
 %% ---- end of pandoc support ---------------------------------------------------
 
 $for(header-includes)$
@@ -575,7 +597,7 @@ $endif$
       }
     \tl_if_blank:nF {#4} { \bool_gset_true:N \g__pandoc_corresponding_bool }
     \seq_gput_right:Ne \g__pandoc_authors_seq
-      { { \exp_not:n {#1} } { \int_use:N \l__pandoc_index_int } { \exp_not:n {#2} } { \exp_not:n {#4} } }
+      { { \exp_not:n { \pandocname {#1} } } { \int_use:N \l__pandoc_index_int } { \exp_not:n {#2} } { \exp_not:n {#4} } }
   }
 % \pandocmapauthors\cmd calls \cmd{name}{affiliation number}{email} per author.
 \NewDocumentCommand \pandocmapauthors { m }
@@ -656,7 +678,7 @@ $endif$
             \tl_if_empty:NTF \g__pandoc_apa_contact_tl
               { \tl_gset:Nn \g__pandoc_apa_contact_tl { Correspondence~concerning~this~article~should~be~addressed~to~ } }
               { \tl_gput_right:Nn \g__pandoc_apa_contact_tl { ~or~to~ } }
-            \tl_gput_right:Nn \g__pandoc_apa_contact_tl { #1~(\href{mailto:#3}{#3}) }
+            \tl_gput_right:Nn \g__pandoc_apa_contact_tl { \pandocplainname {#1} ~(\href{mailto:#3}{#3}) }
           }
       }
       {}
@@ -676,7 +698,7 @@ $endif$
     \use:e
       {
         \exp_not:N \leftheader
-          { \clist_item:Nn \g_tmpa_clist { 1 } \int_compare:nNnT { \clist_count:N \g_tmpa_clist } > { 1 } { ~et~al. } }
+          { \exp_not:N \pandocplainname { \clist_item:Nn \g_tmpa_clist { 1 } } \int_compare:nNnT { \clist_count:N \g_tmpa_clist } > { 1 } { ~et~al. } }
       }
   }
 \cs_new:Npn \__pandoc_apa_item:n #1 { { \exp_not:n {#1} } , }
@@ -711,9 +733,14 @@ $if(keywords)$
 \keywords{$for(keywords)$$keywords$$sep$, $endfor$}
 $endif$
 
+$if(mode)$
+$else$
+\renewcommand{\pandocaddnote}[2]{\pandocnotetext{#1}{#2}} % the title has its own page
+$endif$
 \begin{document}
 
 \maketitle
+\pandocauthornotes
 
 $for(include-before)$
 $include-before$

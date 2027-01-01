@@ -75,6 +75,8 @@ $endfor$
 ]{$if(beamer)$$documentclass$$else$$if(book)$scrbook$elseif(has-chapters)$scrbook$else$scrartcl$endif$$endif$}
 % Author names, from "author" or from the "authors" list used by the paper templates
 \newcommand{\authornames}{$if(author)$$for(author)$$if(author.name)$$author.name$$else$$author$$endif$$sep$, $endfor$$else$$for(authors)$$if(authors.name)$$authors.name$$else$$authors$$endif$$sep$, $endfor$$endif$}
+% The same without footnotes, for the footer, the declaration and the PDF properties
+\DeclareRobustCommand{\plainauthornames}{{\def\footnote##1{}\authornames}}
 $if(beamer)$
 $if(background-image)$
 \usebackgroundtemplate{%
@@ -565,6 +567,7 @@ $endif$
 $if(verbatim-in-note)$
 \VerbatimFootnotes % allow verbatim text in footnotes
 $endif$
+\pdfstringdefDisableCommands{\def\footnote#1{}}
 \hypersetup{
 $if(title-meta)$
   pdftitle={$title-meta$},
@@ -750,7 +753,7 @@ $if(beamer)$
 $else$
 \usepackage{titling}
 \title{$title$}
-\author{\authornames}
+\author{\plainauthornames}
 \date{$date$}
 $endif$
 
@@ -936,7 +939,7 @@ $else$
   \ihead*{$if(header-left)$$header-left$$else$$title$$endif$}
   \chead*{$if(header-center)$$header-center$$else$$endif$}
   \ohead*{$if(header-right)$$header-right$$else$$date$$endif$}
-  \ifoot*{$if(footer-left)$$footer-left$$else$\authornames$endif$}
+  \ifoot*{$if(footer-left)$$footer-left$$else$\plainauthornames$endif$}
   \cfoot*{$if(footer-center)$$footer-center$$else$$endif$}
   \ofoot*{$if(footer-right)$$footer-right$$else$\thepage$endif$}
   \addtokomafont{pageheadfoot}{\upshape}
@@ -1150,7 +1153,7 @@ $if(declaration)$
 \begin{abstract}
 \begin{justify}
   $declaration$ \par
-   \vspace{1in}\raggedleft({\em \authornames\/})
+   \vspace{1in}\raggedleft({\em \plainauthornames\/})
 \end{justify}
 \end{abstract}
 \newpage

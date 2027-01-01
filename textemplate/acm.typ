@@ -25,6 +25,7 @@ $for(authors)$
   (
     name: [$if(authors.name)$$authors.name$$else$$authors$$endif$],
     lines: ([$authors.affiliation$], [$authors.institution$], [$authors.address$]).filter(filled),
+    institutes: ([$authors.affiliation$], [$authors.institution$]).filter(filled),
     place: ([$authors.city$], [$authors.country$]).filter(filled),
     email: [$authors.email$],
     corresponding: $if(authors.corresponding)$true$else$false$endif$,
@@ -36,6 +37,7 @@ $for(author)$
   (
     name: [$if(author.name)$$author.name$$else$$author$$endif$],
     lines: ([$author.affiliation$], [$author.institution$], [$author.address$]).filter(filled),
+    institutes: ([$author.affiliation$], [$author.institution$]).filter(filled),
     place: ([$author.city$], [$author.country$]).filter(filled),
     email: [$author.email$],
     corresponding: $if(author.corresponding)$true$else$false$endif$,
@@ -43,6 +45,28 @@ $for(author)$
 $endfor$
 $endif$
 )
+// The texts of the footnotes in a name.
+#let notes-of(it) = if it.func() == footnote { (it.body,) } else if it.has("children") { it.children.map(notes-of).flatten() } else if it.has("body") { notes-of(it.body) } else { () }
+// A name with each of its footnotes replaced by change(footnote).
+#let change-notes(change, it) = {
+  let inner = change-notes.with(change)
+  if notes-of(it).len() == 0 { it }
+  else if it.func() == footnote { change(it) }
+  else if it.has("children") { it.children.map(inner).join(default: []) }
+  else if it.func() == link { link(it.dest, inner(it.body)) }
+  else { (it.func())(inner(it.body)) }
+}
+#let author-notes = authors.map(author => notes-of(author.name))
+// `name` is without the footnotes, for the page headers and contacts. Authors with the same footnote share one mark.
+#let authors = authors.enumerate().map(((index, author)) => (
+  ..author,
+  name: change-notes(it => [], author.name),
+  name-and-notes: change-notes(it => {
+    let first = author-notes.position(notes => it.body in notes)
+    let key = label("author-note-" + str(author-notes.flatten().position(body => body == it.body)))
+    if author-notes.at(first).filter(body => body == it.body).len() > 1 { it } else if first == index [#it#key] else { footnote(key) }
+  }, author.name),
+))
 #let affiliations = ()
 #for author in authors {
   let affiliation = author.lines.join[, ]
@@ -61,7 +85,7 @@ $endif$
 #let email(author) = link("mailto:" + to-string(author.email), to-string(author.email))
 // All names on one line. mark: what to set after a name, from its affiliation number.
 #let author-line(mark: author => none, sep: [, ], last: [ and ]) = {
-  authors.map(author => box(author.name + mark(author))).join(sep, last: if authors.len() > 1 { last })
+  authors.map(author => box(author.name-and-notes + mark(author))).join(sep, last: if authors.len() > 1 { last })
 }
 // The names with affiliations below, in rows of at most n columns.
 #let author-grid(n, cell, gutter: 1fr, row-gutter: 1.5em, align: center) = {
@@ -126,11 +150,25 @@ $endif$
 #let run-in(body) = body + h(0.6em, weak: true)
 #let today = datetime.today().display("[month repr:long] [day padding:none], [year]")
 
+// Notes to the authors have symbols, because the affiliations have numbers.
+#let note-mark(..marks) = n => marks.at(calc.rem(n - 1, marks.pos().len())) * calc.ceil(n / marks.pos().len())
+#set footnote(numbering: note-mark("†", "‡", "§", "¶"))
+
 // Title area: across all columns of the first page.
 #let title-area(clearance: 1.5em, body) = {
   let body = { set par(justify: false); body }
   if column-count == 1 { body + v(clearance, weak: true) } else {
-    place(top, float: true, scope: "parent", clearance: clearance, block(width: 100%, body))
+    // Typst drops the footnotes of this area. Show their marks there, and set the notes in the first column.
+    let mark = it => {
+      let note = if type(it.body) == label { query(it.body).first() } else { it }
+      super(numbering(it.numbering, ..counter(footnote).at(note.location())))
+    }
+    place(top, float: true, scope: "parent", clearance: clearance, block(width: 100%, { show footnote: mark; body }))
+    counter(footnote).update(0)
+    context {
+      let notes = query(selector(footnote).before(here())).filter(it => type(it.body) != label)
+      if notes.len() > 0 { place(hide(notes.map(it => footnote(numbering: it.numbering, it.body)).join())) }
+    }
   }
 }
 
@@ -242,9 +280,9 @@ $endif$
     #text(size: 12pt)[Anonymous Author(s)]
   ] else {
     author-grid(3, author => [
-      #text(size: 12pt, author.name)
+      #text(size: 12pt, author.name-and-notes)
       #if filled(author.email) [\ #to-string(author.email)]
-      #let place = if author.place.len() > 0 { author.lines.slice(0, calc.min(2, author.lines.len())) + (author.place.join[, ],) } else { author.lines }
+      #let place = if author.place.len() > 0 { author.institutes + (author.place.join[, ],) } else { author.lines }
       #place.map(it => [\ #it]).join()
     ])
   }
@@ -261,6 +299,8 @@ $endif$
   #keywords.join[, ]
 ]
 
+#set footnote(numbering: "1")
+#counter(footnote).update(0)
 $if(mainfont)$
 #set text(font: "$mainfont$")
 $endif$
