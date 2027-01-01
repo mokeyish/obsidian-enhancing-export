@@ -161,7 +161,7 @@ test('reads the files that the plugin names, also in a section of the same note 
   const output = await convert('latex', note, '', embeds);
   expect(output.match(/The right methods\./g)).toHaveLength(2);
   expect(output.match(/markdowns\/a\/same\.png\}/g)).toHaveLength(6);
-  expect(output.match(/\]\{one\.png\}/g)).toHaveLength(2); // A name that no other file has stays as it is.
+  expect(output.match(/\\includegraphics(\[[^\]]*\])?\{one\.png\}/g)).toHaveLength(2); // A name that no other file has stays as it is.
   expect(output).not.toMatch(/caption|wrong/);
 });
 
