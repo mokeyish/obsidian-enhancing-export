@@ -252,7 +252,8 @@ export async function exportToOo(
   } catch (err) {
     progressBarHide?.();
     new MessageBox(app, {
-      message: lang.exportErrorOutputMessage(cmd, err),
+      title: lang.exportFailed,
+      message: String(err).replace(/^Error: Command failed: .*\n(?=.*\S)/, ''), // The first line only repeats the command.
       buttons: 'Ok',
       copyable: { [lang.messageBox.copyCommand]: cmd, [lang.messageBox.copyError]: String(err) },
     }).open();

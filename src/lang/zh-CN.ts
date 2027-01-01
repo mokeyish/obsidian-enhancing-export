@@ -6,7 +6,7 @@ export default {
   exportWithPrevious: '使用上一次设置导出',
   exportSuccessNotice: strTpl`导出文件 ${0} 成功！`,
   exportCommandOutputMessage: strTpl`命令：${0}`,
-  exportErrorOutputMessage: strTpl`命令 ${0}，错误：${1}`,
+  exportFailed: '导出失败',
   pleaseOpenFile: '请打开一个文件先。',
   preparing: strTpl`正在生成 "${0}" ......`,
   exportDialog: {

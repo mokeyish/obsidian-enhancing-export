@@ -5,7 +5,7 @@ export default {
   exportToOo: 'Export to...',
   exportSuccessNotice: strTpl`Export der Datei ${0} erfolgreich!`,
   exportCommandOutputMessage: strTpl`Command: ${0}`,
-  exportErrorOutputMessage: strTpl`Command: ${0}，Fehler:${1}`,
+  exportFailed: 'Der Export ist fehlgeschlagen',
   exportWithPrevious: 'Exportiere mit Vorherigem',
   pleaseOpenFile: 'Bitte öffne zunächst eine Datei.',
   preparing: strTpl`generating "${0}"...`,

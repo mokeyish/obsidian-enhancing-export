@@ -6,7 +6,7 @@ export default {
   exportWithPrevious: '使用上次設定匯出',
   exportSuccessNotice: strTpl`匯出文件 ${0} 成功！`,
   exportCommandOutputMessage: strTpl`指令：${0}`,
-  exportErrorOutputMessage: strTpl`指令 ${0}，錯誤：${1}`,
+  exportFailed: '匯出失敗',
   pleaseOpenFile: '請先開啟一個文件。',
   preparing: strTpl`正在產生 "${0}" ......`,
   exportDialog: {
