@@ -108,6 +108,9 @@ test('"Export with Previous" also leaves out a version among the changes of a no
   const last = { lastVersion: { submission: false, final: true }, lastChanges: { file: 'a.md', values } };
   expect(previousValues('neurips', 'a.md', { submission: true, final: false, journal: 'Nature' }, last)).toEqual({ journal: 'Cell' });
   expect(previousValues('neurips', 'a.md', { final: false, journal: 'Nature' }, last)).toMatchObject(values);
+  const note = { submission: true, final: false };
+  const merged = { ...startValues('neurips', note), ...previousValues('neurips', 'a.md', note, last) }; // As in src/main.ts.
+  expect(paperArguments('neurips', merged, context({ note }))).toBe(''); // The note decides.
   for (const submission of ['yes', 'true', 1]) {
     expect(previousValues('neurips', 'a.md', { submission, final: false }, last)).toEqual({ journal: 'Cell' });
   }

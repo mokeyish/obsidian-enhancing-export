@@ -443,6 +443,13 @@ const missing = ['typst --version', 'pdftotext -v'].some(program => spawnSync(pr
   }
 );
 
+(missing ? test.skip : test)('apa.typ prints the author note if the paper is not for review', async () => {
+  const pdf = path.join(mkdtempSync(path.join(tmpdir(), 'paper-')), 'paper.pdf');
+  const note = '---\ntitle: A title\nauthor: Zoe Quimbleton\nauthor-note: Quimbleton thanks a friend.\n---\n\nBody.';
+  await convert('typst', note, `-o "${pdf}" --pdf-engine=typst --template=../textemplate/apa.typ`);
+  expect(await exec(`pdftotext "${pdf}" -`, { lineSeparator: '\n' })).toContain('thanks a friend');
+});
+
 (missing ? test.skip : test).each(paperTemplates.typ)('%s finds a citation style in a folder such as the one of iCloud', async name => {
   const dir = path.join(mkdtempSync(path.join(tmpdir(), 'paper-')), `my vault${' long name'.repeat(6)}`, 'iCloud~md~obsidian');
   mkdirSync(dir, { recursive: true });

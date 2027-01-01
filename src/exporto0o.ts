@@ -168,6 +168,13 @@ export async function exportToOo(
     progressBarHide = ProgressBar.show(lang.preparing(variables.outputFileFullName));
   }
 
+  let readError: unknown; // Reported below, like any other error of the export.
+  const note = await currentFile.vault.cachedRead(currentFile).catch(error => {
+    readError = error;
+    return '';
+  });
+  variables.fromFormat = sourceFormat(note, app.vault.config.useMarkdownLinks);
+
   // process Environment variables..
   const env = (variables.env = createEnv(getPlatformValue(globalSetting.env) ?? {}, variables));
 
@@ -210,7 +217,7 @@ export async function exportToOo(
   let cmd = numbersReferences ? `${cmdTpl} -M resolve-references=true` : cmdTpl;
 
   try {
-    variables.fromFormat = sourceFormat(await currentFile.vault.cachedRead(currentFile), app.vault.config.useMarkdownLinks);
+    if (readError) throw readError;
     fs.mkdirSync(mediaDir, { mode: 0o700 }); // Other users of the computer must not read the note.
     // A file, because Linux limits the size of an environment variable.
     fs.writeFileSync(env.OBSIDIAN_EMBEDS, JSON.stringify(embedPaths(embeds, slashedVaultDir, names)));
