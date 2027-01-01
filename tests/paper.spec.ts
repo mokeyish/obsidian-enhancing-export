@@ -1,0 +1,151 @@
+import { execSync } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+import {
+  PAPERS,
+  PaperContext,
+  Values,
+  optionKeys,
+  paperArguments,
+  paperOptions,
+  quote,
+  rememberValues,
+  selectedChoice,
+  sharedValues,
+  startValues,
+} from '../src/paper';
+
+const root = path.join(module.path, '..');
+const SECTIONS: Record<string, string> = { '.tex': 'section-numbering', '.typ': '' }; // The property that only the other format reads.
+const context = (o: Partial<PaperContext> = {}): PaperContext => ({ note: {}, typst: true, otherArguments: '', dirs: [], ...o });
+
+test('every included template has an entry, a preview, and reads the properties that its options set', () => {
+  const files = fs.readdirSync(`${root}/textemplate`).filter(f => /\.(typ|tex)$/.test(f));
+  expect([...new Set(files.map(f => path.parse(f).name))].sort()).toEqual(Object.keys(PAPERS).sort());
+  expect(
+    fs
+      .readdirSync(`${root}/src/ui/previews`)
+      .map(f => path.parse(f).name)
+      .sort()
+  ).toEqual(Object.keys(PAPERS).sort());
+  for (const file of files) {
+    const { name, ext } = path.parse(file);
+    const source = fs.readFileSync(`${root}/textemplate/${file}`, 'utf8');
+    const options = paperOptions(name, ext === '.typ');
+    for (const key of options.flatMap(optionKeys)) {
+      expect({
+        file,
+        key,
+        read: source.includes(`$${key}$`) || source.includes(`(${key})$`) || key === SECTIONS[ext] || key === 'final',
+      }).toEqual({
+        file,
+        key,
+        read: true,
+      });
+    }
+  }
+});
+
+test('an untouched dialog adds no arguments', () => {
+  const note = { submission: true, journal: 'Cell' };
+  for (const name of [...Object.keys(PAPERS), 'thesis', null]) {
+    expect(paperArguments(name, startValues(name, note), context({ note }))).toBe('');
+  }
+});
+
+test('the dialog wins over the note', () => {
+  const note = { submission: true, journal: 'Cell' };
+  const values = { ...startValues('elsevier', note), submission: false, journal: 'A & B' };
+  expect(paperArguments('elsevier', values, context({ note }))).toBe('-M "submission=false" -M "journal=A & B"');
+});
+
+test('the version always starts from the note, and the other values are remembered for each template', () => {
+  const values: Values = { submission: true, journal: 'Cell', bibliography: 'refs.bib' };
+  const saved = rememberValues('elsevier', values, {});
+  expect(startValues('elsevier', {}, saved)).toMatchObject({ submission: undefined, journal: 'Cell', bibliography: 'refs.bib' });
+  expect(startValues('oup', {}, saved)).toMatchObject({ journal: undefined, bibliography: 'refs.bib' });
+  expect(startValues('elsevier', { journal: 'Nature' }, saved).journal).toBe('Nature');
+  // A value that comes from the note is not remembered for other notes.
+  expect(startValues('oup', {}, rememberValues('oup', { journal: 'Cell' }, { journal: 'Cell' })).journal).toBeUndefined();
+});
+
+test('a bibliography turns on citations, unless the user already does that', () => {
+  const values = { bibliography: 'refs.bib' };
+  expect(paperArguments('icml', values, context())).toBe('--bibliography="refs.bib" --citeproc');
+  expect(paperArguments('icml', values, context({ otherArguments: '--citeproc' }))).toBe('--bibliography="refs.bib"');
+  expect(paperArguments('icml', {}, context())).toBe('');
+  expect(paperArguments('icml', values, context({ note: values }))).toBe('');
+  expect(paperArguments('icml', values, context({ note: values, typst: false }))).toBe('--citeproc');
+});
+
+test('chosen files are found in the vault', () => {
+  const dirs = [`${root}/src`];
+  expect(paperArguments('dissertation', { 'titlepage-logo': 'paper.ts' }, context({ dirs }))).toBe(
+    `-M "titlepage-logo=${root}/src/paper.ts"`
+  );
+});
+
+test('only the LaTeX book layout needs chapters from pandoc', () => {
+  const values = { book: true };
+  expect(paperArguments('dissertation', values, context({ typst: false }))).toBe('-M "book=true" --top-level-division=chapter');
+  expect(paperArguments('dissertation', values, context())).toBe('-M "book=true"');
+});
+
+test('a mix in the note that no choice covers selects nothing', () => {
+  const lists = PAPERS.dissertation.options.find(o => o.title === 'lists') as Parameters<typeof selectedChoice>[0];
+  expect([{}, { lof: true, lot: true }, { lof: true }].map(v => selectedChoice(lists, v))).toEqual([0, 1, -1]);
+});
+
+(process.platform === 'win32' ? test.skip : test)('a quoted value reaches the command unchanged', () => {
+  const value = 'a "b" $HOME `id` \\n \'c\' & d';
+  expect(execSync(`printf %s ${quote(value)}`).toString()).toBe(value);
+});
+
+test('a change of template keeps the version and the bibliography, but not the options of the old template', () => {
+  const edited = { submission: true, final: false, bibliography: 'refs.bib', journal: true };
+  expect(sharedValues(edited)).toEqual({ submission: true, final: false, bibliography: 'refs.bib' });
+});
+
+test('citeproc never runs twice', () => {
+  const values = { bibliography: 'refs.bib' };
+  for (const otherArguments of ['-C', '-s -C --toc', '-Cs', '--citeproc', '--natbib']) {
+    expect(paperArguments('icml', values, context({ otherArguments }))).toBe('--bibliography="refs.bib"');
+  }
+  expect(paperArguments('icml', values, context({ otherArguments: '--resource-path="/My-C x"' }))).toContain('--citeproc');
+});
+
+test('a cleared bibliography does not become an empty file name', () => {
+  const note = { bibliography: 'refs.bib' };
+  expect(paperArguments('icml', { bibliography: '' }, context({ note, otherArguments: '--citeproc' }))).toBe('-M "bibliography=false"');
+});
+
+test('LaTeX gets the path of a logo without escapes, which break a path such as iCloud~md~obsidian', () => {
+  const values = { 'titlepage-logo': 'a~b.png' };
+  expect(paperArguments('dissertation', values, context({ typst: false }))).toBe('-V "titlepage-logo=a~b.png"');
+});
+
+test('cmd.exe sees no special characters in a quoted value', () => {
+  expect(quote('A "B & C" D', 'win32')).toBe('^"A \\^"B ^& C\\^" D^"');
+  expect(quote('100% C:\\dir\\', 'win32')).toBe('^"100^% C:\\dir\\\\^"');
+});
+
+test('a version picked in any template also decides in every other template, whatever the note says', () => {
+  const note = { final: true };
+  const names = Object.keys(PAPERS).filter(n => PAPERS[n].options.some(o => o.forget));
+  for (const from of names) {
+    for (const option of PAPERS[from].options.filter(o => o.forget)) {
+      const picked = ('choices' in option && option.choices[1].set) as Values;
+      for (const to of names) {
+        const values = { ...startValues(to, note), ...sharedValues(picked) };
+        for (const typst of [true, false]) {
+          expect(paperArguments(to, values, context({ note, typst }))).toBe('-M "submission=true" -M "final=false"');
+        }
+      }
+    }
+  }
+});
+
+test('a final note shows as the first version in a template without a final version', () => {
+  const version = PAPERS.elsevier.options[0] as Parameters<typeof selectedChoice>[0];
+  expect(selectedChoice(version, { final: true })).toBe(0);
+});

@@ -122,3 +122,20 @@ export const DropDown = (props: {
     </select>
   </>;
 };
+
+/** A row of buttons, of which one is selected. */
+export const Segmented = (props: {
+  options: { name: string, disabled?: boolean }[],
+  selected: number,
+  onChange?: (index: number) => void
+}) => {
+  return <div class="ex-segmented">
+    <For each={props.options}>
+      {(item, i) => <button
+        aria-pressed={i() === props.selected}
+        disabled={item.disabled}
+        onClick={() => props.onChange?.(i())}
+      >{item.name}</button>}
+    </For>
+  </div>;
+};

@@ -35,7 +35,7 @@ test('a user template is listed, and replaces the included one with the same nam
   fs.writeFileSync(`${userDir}/neurips.typ`, '');
   fs.writeFileSync(`${userDir}/thesis.typ`, '');
   const { options } = menu('PDF (Typst)');
-  expect(options.filter(o => o.name === 'NeurIPS').map(o => o.value)).toEqual([`${userDir}/neurips.typ`]);
+  expect(options.filter(o => o.name === 'NeurIPS 2026').map(o => o.value)).toEqual([`${userDir}/neurips.typ`]);
   expect(options.find(o => o.name === 'thesis').value).toBe(`${userDir}/thesis.typ`);
 });
 

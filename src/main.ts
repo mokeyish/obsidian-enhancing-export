@@ -1,9 +1,18 @@
 import { App, Menu, Plugin, PluginManifest, TFile, Notice, debounce } from 'obsidian';
-import { UniversalExportPluginSettings, ExportSetting, DEFAULT_SETTINGS, DEFAULT_ENV, finalizeOptionsMeta } from './settings';
+import {
+  UniversalExportPluginSettings,
+  ExportSetting,
+  DEFAULT_SETTINGS,
+  DEFAULT_ENV,
+  finalizeOptionsMeta,
+  isTypst,
+  templateKey,
+} from './settings';
 // import { ExportSettingTab, ExportDialog } from './ui/legacy';
 import { ExportSettingTab, ExportDialog } from './ui';
 import { createDefaultObject, PropertyGridMeta } from './ui/components/PropertyGrid';
-import { getUserTemplateDir } from './templates';
+import { getUserTemplateDir, templateName } from './templates';
+import { PaperContext, paperArguments, startValues } from './paper';
 import { exportToOo } from './exporto0o';
 import { getPlatformValue, PlatformKey } from './utils';
 import lang, { Lang } from './lang';
@@ -53,6 +62,12 @@ export default class UniversalExportPlugin extends Plugin {
             const setting = this.settings.items.find(s => s.name === this.settings.lastExportType);
             if (setting) {
               const options = createDefaultObject(this.getOptionsMeta(setting));
+              const key = templateKey(setting);
+              if (key) {
+                const name = templateName(options[key] as string);
+                const context = this.getPaperContext(setting, file);
+                options.paperArguments = paperArguments(name, startValues(name, context.note, this.settings.paperOptions), context);
+              }
               await exportToOo(this, file, getPlatformValue(this.settings.lastExportDirectory), undefined, setting, undefined, options);
               return;
             }
@@ -90,6 +105,17 @@ export default class UniversalExportPlugin extends Plugin {
   public getOptionsMeta(setting: ExportSetting): PropertyGridMeta {
     const includedDir = `${this.app.vault.adapter.getBasePath()}/${this.manifest.dir}/textemplate`;
     return finalizeOptionsMeta(setting.optionsMeta, includedDir, getUserTemplateDir(), this.settings.lastExportOptions?.[setting.name]);
+  }
+
+  /** Return what the template options of an export depend on. */
+  public getPaperContext(setting: ExportSetting, file: TFile, extraArguments = ''): PaperContext {
+    const vaultDir = this.app.vault.adapter.getBasePath();
+    return {
+      note: this.app.metadataCache.getCache(file.path)?.frontmatter ?? {},
+      typst: isTypst(setting),
+      otherArguments: setting.type === 'pandoc' ? [setting.arguments, setting.customArguments, extraArguments].join(' ') : '',
+      dirs: [vaultDir, path.join(vaultDir, path.dirname(file.path))],
+    };
   }
 
   public async resetSettings(): Promise<void> {

@@ -225,6 +225,8 @@ $endif$
 #set par(leading: 0.75em, spacing: 1.2em)
 $if(section-numbering)$
 #set heading(numbering: "1.1.1.1.1")
+$elseif(numbersections)$
+#set heading(numbering: "1.1.1.1.1")
 $endif$
 #show heading: it => numbered-heading(it)
 #show heading: set text(size: 11pt, fill: rgb(40, 40, 40))

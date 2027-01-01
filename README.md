@@ -35,7 +35,12 @@ Where `Markdown`,`Markdown (Hugo)`,`HTML` will export and its media resource tog
 
 ## PDF templates
 
-Choose the type `PDF` (needs LaTeX) or `PDF (Typst)` (needs [Typst](https://github.com/typst/typst#installation)), and then choose a template in the export dialog. The plugin remembers the template for each type, also for `Export with Previous`.
+Choose the format `PDF` and then a template in the export dialog. `Made with` chooses the program that makes the PDF: [Typst](https://github.com/typst/typst#installation) or LaTeX. You must install that program.
+
+- The dialog shows the options of the template, for example the version for review without authors.
+- The options start from the properties of the note. A change in the dialog applies to the export and never edits the note.
+- The plugin remembers the template and the options, also for `Export with Previous`. The version always starts from the note.
+- ICML, ICLR, bioRxiv and eLife need more files for LaTeX. The dialog shows their names.
 
 To add your own templates, put the `.tex`, `.latex` or `.typ` files in the template folder of `pandoc`:
 

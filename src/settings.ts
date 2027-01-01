@@ -1,7 +1,6 @@
 import export_templates from './export_templates';
 import { setPlatformValue, PlatformValue, renderTemplate, getPlatformValue } from './utils';
-import { listTemplates } from './templates';
-import * as path from 'path';
+import { listTemplates, templateName } from './templates';
 import type { AnyPropertyGridControl, PropertyGridMeta } from './ui/components/PropertyGrid';
 
 /*
@@ -58,6 +57,8 @@ export interface UniversalExportPluginSettings {
   lastExportDirectory?: PlatformValue<string>;
   lastExportType?: string;
   lastExportOptions?: Record<string, Record<string, unknown>>; // options of the last export, by export type
+  lastPdfType?: string; // the PDF type of the last export: LaTeX or Typst
+  paperOptions?: Record<string, Record<string, unknown>>; // remembered options of each template, see src/paper.ts
 
   showExportProgressBar?: boolean;
 }
@@ -155,6 +156,13 @@ export function createEnv(env: Record<string, string>, envVars?: Record<string, 
   return Object.fromEntries(Object.entries(env).map(([n, v]) => [n, renderTemplate(v, envVars)]));
 }
 
+/** Return the name of the option that holds the template, if the export type has one. */
+export const templateKey = (setting: ExportSetting): string | undefined =>
+  Object.entries(setting.optionsMeta ?? {}).find(([, meta]) => typeof meta === 'string')?.[0];
+
+/** Return whether an export type uses Typst templates. */
+export const isTypst = (setting: ExportSetting): boolean => setting.optionsMeta?.[templateKey(setting)] === 'preset:typsttemplate';
+
 /** Build the options menu of an export type, preset to the last values, with the templates found in the two folders. */
 export function finalizeOptionsMeta(
   meta: OptionsMeta | undefined,
@@ -173,11 +181,11 @@ export function finalizeOptionsMeta(
           type: 'dropdown',
           title: preset.title,
           options: preset.default ? templates : [{ name: 'None', value: null }, ...templates],
-          default: templates.find(o => path.parse(o.value).name === preset.default)?.value,
+          default: templates.find(o => templateName(o.value) === preset.default)?.value,
         };
         if (typeof value === 'string') {
-          const file = path.win32.parse(value).name; // Compare names: the file can move between the two folders.
-          value = templates.find(o => path.win32.parse(o.value).name === file)?.value;
+          const file = templateName(value); // Compare names: the file can move between the two folders.
+          value = templates.find(o => templateName(o.value) === file)?.value;
         }
       }
       const known = name in last && (control.type !== 'dropdown' || control.options.some(o => o.value === value));
