@@ -59,7 +59,9 @@ afterAll(() => fs.rmSync(dir, { recursive: true }));
     ['lualatex', false],
   ])('%s packs pictures faster: %s', async (engine, expected) => {
     await runs('', engine);
-    expect(fs.readFileSync(file('options'), 'utf8').endsWith('--pdf-engine-opt=\\pdfcompresslevel=6\\input')).toBe(expected);
+    expect(fs.readFileSync(file('options'), 'utf8').endsWith('--pdf-engine-opt=\\pdfcompresslevel=6\\input')).toBe(
+      expected && !os.tmpdir().includes(' ')
+    );
   });
 
   test('the kept folders are deleted', async () => {
@@ -81,6 +83,26 @@ afterAll(() => fs.rmSync(dir, { recursive: true }));
     const folders = fs.readFileSync(file('runs'), 'utf8').trim().split('\n');
     expect(new Set(folders).size).toBe(2);
     deleteLatexFolders();
+    expect(folders.filter(f => fs.existsSync(f.replace('folder: ', '')))).toEqual([]);
+  });
+
+  test('an export that ends after the folders are deleted leaves none behind', async () => {
+    fs.writeFileSync(file('runs'), '');
+    const running = execPandoc(cmd('pdflatex'), { cwd: dir });
+    deleteLatexFolders();
+    await running;
+    expect(fs.existsSync(fs.readFileSync(file('runs'), 'utf8').trim().replace('folder: ', ''))).toBe(false);
+  });
+
+  test('a second try that ends after the folders are deleted leaves none behind', async () => {
+    await runs('broken');
+    fs.writeFileSync(file('note'), 'fine');
+    fs.writeFileSync(file('runs'), '');
+    const running = execPandoc(cmd('pdflatex'), { cwd: dir });
+    deleteLatexFolders();
+    await running;
+    const folders = fs.readFileSync(file('runs'), 'utf8').trim().split('\n');
+    expect(folders).toHaveLength(2);
     expect(folders.filter(f => fs.existsSync(f.replace('folder: ', '')))).toEqual([]);
   });
 

@@ -9,7 +9,7 @@
 %% that ACM sends you in header-includes.
 %% Tested with pandoc 3.7.0.2, pandoc-crossref 0.3.18.0 and TeX Live 2026.
 
-\documentclass[sigconf$if(final)$$elseif(submission)$,review,anonymous$else$,nonacm$endif$$for(classoption)$,$classoption$$endfor$]{acmart}
+\documentclass[sigconf$if(submission)$,review,anonymous$elseif(final)$$else$,nonacm$endif$$for(classoption)$,$classoption$$endfor$]{acmart}
 
 %% ---- pandoc support (identical in every paper template) ----------------------
 \usepackage{iftex}

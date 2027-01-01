@@ -13,7 +13,7 @@ import { ExportSettingTab, ExportDialog } from './ui';
 import { showStartPaper } from './ui/StartPaperDialog';
 import { createDefaultObject, DropDownMeta, PropertyGridMeta } from './ui/components/PropertyGrid';
 import { getUserTemplateDir, templateName } from './templates';
-import { PaperContext, paperArguments, startValues, previousVersion } from './paper';
+import { PaperContext, paperArguments, startValues, previousValues } from './paper';
 import { exportToOo } from './exporto0o';
 import { getPlatformValue, PlatformKey } from './utils';
 import { deleteLatexFolders } from './pandoc';
@@ -70,12 +70,9 @@ export default class UniversalExportPlugin extends Plugin {
               if (key) {
                 const name = templateName(options[key] as string);
                 const context = this.getPaperContext(setting, file);
-                const { paperOptions, lastChanges } = this.settings;
-                const changes = lastChanges?.file === file.path ? lastChanges.values : {};
                 const values = {
-                  ...startValues(name, context.note, paperOptions),
-                  ...previousVersion(file.path, context.note, this.settings),
-                  ...changes,
+                  ...startValues(name, context.note, this.settings.paperOptions),
+                  ...previousValues(name, file.path, context.note, this.settings),
                 };
                 options.paperArguments = paperArguments(name, values, context);
               }

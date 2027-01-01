@@ -849,10 +849,7 @@ $if(keywords)$
 \keywords{$for(keywords)$$keywords$$sep$, $endfor$}
 $endif$
 
-$if(mode)$
-$else$
-\renewcommand{\pandocaddnote}[2]{\pandocnotetext{#1}{#2}} % the title has its own page
-$endif$
+\ifapamodeman{\renewcommand{\pandocaddnote}[2]{\pandocnotetext{#1}{#2}}}{} % the title has its own page
 \begin{document}
 
 \maketitle

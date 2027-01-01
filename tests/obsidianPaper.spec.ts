@@ -9,9 +9,14 @@ import { embedPaths, OBSIDIAN_EXTENSIONS } from '../src/utils';
 import type { TFile } from 'obsidian';
 
 const FORMAT = `markdown+wikilinks_title_after_pipe${OBSIDIAN_EXTENSIONS}`;
-const convert = (format: string, note: string, args = '', embeds = '') =>
+const embedsFile = (embeds: object) => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'embeds é-')), 'embeds.json');
+  writeFileSync(file, JSON.stringify(embeds));
+  return file;
+};
+const convert = (format: string, note: string, args = '', embeds?: object) =>
   exec(
-    `printf '%s' '${note}' | ${embeds && `OBSIDIAN_EMBEDS='${embeds}'`} pandoc ${args} --resource-path=./markdowns/vault -L ../lua/obsidian.lua -f ${FORMAT} -t ${format} --wrap=none`,
+    `printf '%s' '${note}' | ${embeds ? `OBSIDIAN_EMBEDS='${embedsFile(embeds)}'` : ''} pandoc ${args} --resource-path=./markdowns/vault -L ../lua/obsidian.lua -f ${FORMAT} -t ${format} --wrap=none`,
     { lineSeparator: '\n' }
   );
 let latex: string;
@@ -134,7 +139,7 @@ test('takes the files that Obsidian found, and never another one with the same n
   const vault = path.join(__dirname, 'markdowns/vault');
   const right = path.join(__dirname, 'markdowns/other/Methods.md');
   const note = '![[Methods]]\n\n![[Blocks#Results]]\n\n![[fig.png]]\n\n![[fig.png|300]]\n\n![[fig.png|Caption.]]';
-  const embeds = JSON.stringify({ '': { 'Methods': right, 'fig.png': `${vault}/100% b/fig.png` } });
+  const embeds = { '': { 'Methods': right, 'fig.png': `${vault}/100% b/fig.png` } };
   const output = await convert('latex', note, '', embeds);
   expect(output).toContain('The right methods.');
   expect(output).not.toMatch(/wrong|Of the results/); // Obsidian did not find Blocks.
@@ -147,15 +152,13 @@ test('reads the files that the plugin names, also in a section of the same note 
   const [self, methods, picture, single] = ['vault/Self.md', 'other/Methods.md', 'a/same.png', 'a/one.png'].map(file);
   const links = new Map(Object.entries({ '': self, 'Methods': methods, 'same.png': picture, 'a/same.png': picture, 'one.png': single }));
   const names = ['same.png', 'same.png', 'one.png'];
-  const embeds = JSON.stringify(
-    embedPaths(
-      new Map([
-        [self, links],
-        [methods, new Map()],
-      ]),
-      path.join(__dirname, 'markdowns'),
-      names
-    )
+  const embeds = embedPaths(
+    new Map([
+      [self, links],
+      [methods, new Map()],
+    ]),
+    path.join(__dirname, 'markdowns'),
+    names
   );
   const note = readFileSync(path.join(__dirname, 'markdowns/vault/Self.md'), 'utf-8');
   const output = await convert('latex', note, '', embeds);
@@ -235,13 +238,118 @@ test('a link to one of two embedded chapters never goes to the other one', async
   const note = `![[Chapter 1]]\n\n![[Chapter 2]]\n\nSee ${links}, [web](https://x.org/Chapter%202#methods).`;
   const [tex, typ] = await Promise.all([convert('latex', note), convert('typst', note)]);
   expect(tex).toContain(
-    'See \\hyperref[first-steps-1]{a}, \\hyperref[methods]{b}, \\hyperref[methods]{methods}, \\figurename~\\ref{block-fig-green}, c, d, \\href{https://x.org/Chapter\\%202\\#methods}{web}.'
+    'See \\hyperref[first-steps-1]{a}, \\hyperref[methods]{b}, \\hyperref[methods]{methods}, \\figurename~\\ref{block-fig-green}, \\hyperref[block-fig-red-2]{c}, d, \\href{https://x.org/Chapter\\%202\\#methods}{web}.'
   );
   expect(typ.replaceAll('];', ']')).toContain(
-    'See #link(<first-steps-1>)[a], #link(<methods>)[b], #link(<methods>)[methods], #ref(<block-fig-green>), c, d, #link("https://x.org/Chapter%202#methods")[web].'
+    'See #link(<first-steps-1>)[a], #link(<methods>)[b], #link(<methods>)[methods], #ref(<block-fig-green>), #link(<block-fig-red-2>)[c], d, #link("https://x.org/Chapter%202#methods")[web].'
   );
   expect(tex).not.toContain('obsidian-note');
-  expect(await convert('latex', note, '2>&1 >/dev/null')).toBe('No target for the link #^fig-red\nNo target for the link #Gone\n');
+  expect(await convert('latex', note, '2>&1 >/dev/null')).toBe('No target for the link #Gone\n');
+});
+
+test('a link finds the heading in the right one of two embedded notes with the same name', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'vault-'));
+  for (const folder of ['a', 'b']) {
+    mkdirSync(path.join(dir, folder));
+    writeFileSync(path.join(dir, folder, 'Methods.md'), '# Details\n\nText.\n');
+  }
+  const note = '![[a/Methods]]\n\n![[b/Methods]]\n\nSee [[b/Methods#Details|b]], [[a/Methods#Details|a]], [[Methods#Details|any]].';
+  const embeds = { '': { 'a/Methods': `${dir}/a/Methods.md`, 'b/Methods': `${dir}/b/Methods.md` } };
+  expect(await convert('latex', note, '', embeds)).toContain(
+    'See \\hyperref[details-1]{b}, \\hyperref[details]{a}, \\hyperref[details]{any}.'
+  );
+});
+
+test('a link inside an embedded note stays in that note', async () => {
+  const note = '# First steps\n\n![[Links]]\n\nSee [[#First steps|main]].';
+  const output = await convert('latex', note);
+  const after = await convert('latex', '![[Links]]\n\n# First steps\n\nSee [[#First steps|main]].');
+  expect(after).toContain('Inside: \\hyperref[first-steps]{own}');
+  expect(after).toContain('See \\hyperref[first-steps-1]{main}.');
+  expect(output).toContain('Inside: \\hyperref[first-steps-1]{own}, \\hyperref[box]{box}, gone.');
+  expect(output).toContain('See \\hyperref[first-steps]{main}.');
+  expect(output).not.toContain('obsidian-note');
+});
+
+test('the id of a heading does not show its comment, and an id that the author chose stays', async () => {
+  const headings = [
+    ['# Methods %%secret one%%', 'methods'],
+    ['# Evaluation %%results secret%% {#sec:results}', 'sec:results'],
+    ['# Results %%c%% {#sec:data}', 'sec:data'],
+    ['# Methods', 'methods-1'],
+    ['# The $\\alpha$ model %%it is a secret%%', 'the-alpha-model'],
+    ['# Loss[^1] %%2 secrets%%', 'loss'],
+    ['# %%2024 secret%% Data', 'data'],
+    ['# 2 %%2nd secret%% Code', 'code'],
+    ['# Start %%secret', 'start'],
+  ];
+  const text = `${headings.map(h => h[0]).join('\n\n')}\n\nHidden.%%\n\nSee [it](#sec:results).\n\n[^1]: A note.\n`;
+  const dir = mkdtempSync(path.join(tmpdir(), 'vault-'));
+  const [main, part] = ['Main', 'Part'].map(name => path.join(dir, `${name}.md`));
+  writeFileSync(part, text);
+  for (const note of [text, '![[Part]]\n']) {
+    writeFileSync(main, note);
+    const [tex, typ] = await Promise.all(['latex', 'typst'].map(format => convert(format, '', `"${main}"`, { '': { Part: part } })));
+    expect(tex.match(/(?<=\\label\{).*?(?=\})/g)).toEqual(headings.map(h => h[1]));
+    expect(tex).toContain('\\hyperref[sec:results]{it}');
+    for (const output of [tex, typ]) {
+      expect(output).not.toMatch(/secret|2024|2nd/);
+    }
+  }
+});
+
+test('a link prefers the heading of its own note, also if the heading is written as its id', async () => {
+  const note = '![[Low]]\n\n# methods\n\n# 方法\n\nSee [[#methods]] and [[#方法]].';
+  expect(await convert('latex', note)).toContain('See \\hyperref[methods-1]{methods} and \\hyperref[ux65b9ux6cd5-1]{方法}.');
+});
+
+test('a Markdown link goes to the heading with that id, and not to one with that text', async () => {
+  const note = '# Introduction {#intro}\n\n# Intro\n\nSee [the introduction](#intro) and [Introduction].';
+  expect(await convert('latex', note)).toContain('See \\hyperref[intro]{the introduction} and \\hyperref[intro]{Introduction}.');
+  const main = '# Introduction {#own}\n\n![[Ids]]\n\nSee [it](#own).';
+  const output = await convert('latex', main);
+  expect(output).toContain('Inside \\hyperref[intro]{it}.');
+  expect(output).toContain('See \\hyperref[own]{it}.');
+});
+
+test('a link goes to the heading of its own note if two notes chose the same id', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'vault-'));
+  const embeds: Record<string, string> = {};
+  for (const name of ['One', 'Two']) {
+    embeds[name] = path.join(dir, `${name}.md`);
+    writeFileSync(embeds[name], `# ${name} {#sec:a}\n\n# Intro\n\nIn ${name}: [it](#sec:a).\n`);
+  }
+  const note = '# Main {#sec:a}\n\n![[One]]\n\n![[Two]]\n\n# Start {#intro}\n\nSee [it](#sec:a) and [this](#intro).';
+  const output = await convert('latex', note, '-M resolve-references=true', { '': embeds });
+  expect(output).toContain('In One: \\hyperref[sec:a-1]{it}.');
+  expect(output).toContain('In Two: \\hyperref[sec:a-2]{it}.');
+  expect(output).toContain('See \\hyperref[sec:a]{it} and \\hyperref[intro-2]{this}.');
+});
+
+test('links work in a section that a note embeds from itself', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'vault-'));
+  const file = path.join(dir, 'Me.md');
+  writeFileSync(
+    file,
+    '# Intro\n\n![Red.](a.png) ^fig-one\n\n# Results\n\nSee [[#Intro|it]], [[#^fig-one]].\n\nA claim. ^claim\n\nSee [[Me#^claim|that]].\n\n![[#Results]]\n'
+  );
+  const output = await convert('latex', '', `"${file}"`, { '': { '': file } });
+  expect(output.match(/See \\hyperref\[block-claim\]\{that\}\./g)).toHaveLength(2);
+  expect(output.match(/See \\hyperref\[intro\]\{it\}, \\figurename~\\ref\{block-fig-one\}\./g)).toHaveLength(2);
+});
+
+test('two embedded notes can use the same block id', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'vault-'));
+  const [a, b] = ['A', 'B'].map(name => path.join(dir, `${name}.md`));
+  writeFileSync(a, '![One.](a.png) ^fig-a\n\nIn A: [[#^fig-a]].\n');
+  writeFileSync(b, '![Two.](b.png) ^fig-a\n\n![Three.](c.png) ^fig-a-2\n\nIn B: [[#^fig-a]].\n');
+  const note = '![[A]]\n\n![[B]]\n\nSee [[A#^fig-a]] and [[B#^fig-a]], [[B#^fig-a-2]].';
+  const [tex, typ] = await Promise.all(['latex', 'typst'].map(format => convert(format, note, '', { '': { A: a, B: b } })));
+  const [one, two] = ['\\figurename~\\ref{block-fig-a}', '\\figurename~\\ref{block-fig-a-2}'];
+  expect(tex).toContain(`In A: ${one}.`);
+  expect(tex).toContain(`In B: ${two}.`);
+  expect(tex).toContain(`See ${one} and ${two}, \\figurename~\\ref{block-fig-a-2-2}.`);
+  expect(typ).toContain('See #ref(<block-fig-a>) and #ref(<block-fig-a-2>),');
 });
 
 test('an equation can have an odd label, the label of another equation, or also a block id', async () => {
@@ -313,15 +421,21 @@ test.each(['typ', 'tex'] as const)('the .%s templates share one "pandoc support"
   expect(new Set(blocks).size).toBe(1);
 });
 
+test.each(templates.filter(name => name.endsWith('.tex')))('%s is for review if a note is also final, as in Typst', async name => {
+  const print = (version: string) =>
+    convert('latex', `---\ntitle: T\nauthor: Zoe\n${version}\n---\n\nText.`, `--template=../textemplate/${name}`);
+  expect(await print('submission: true\nfinal: true')).toBe(await print('submission: true'));
+});
+
 const missing = ['typst --version', 'pdftotext -v'].some(program => spawnSync(program, { shell: true }).status === 127);
 (missing ? test.skip : test).each(paperTemplates.typ)(
   '%s prints a paper for review, without the author if the review is blind',
   async name => {
     const table = `| Method | Value | Other |\n| - | - | - |\n| ${'long words '.repeat(20)} | $1 + 2$ | **bold text** |\n`;
-    const note = `---\ntitle: A title\nauthor: Zoe Quimbleton\nsubmission: true\n---\n\n# Results\n\nBody of the paper.\n\n${table}`;
+    const note = `---\ntitle: A title\nauthor: Zoe Quimbleton\nauthor-note: Quimbleton thanks a friend.\nsubmission: true\n---\n\n# Results\n\nBody of the paper.\n\n${table}`;
     const pdf = path.join(mkdtempSync(path.join(tmpdir(), 'paper-')), 'paper.pdf');
-    await convert('typst', note, `-o ${pdf} --pdf-engine=typst --template=../textemplate/${name}`);
-    const text = await exec(`pdftotext ${pdf} -`, { lineSeparator: '\n' });
+    await convert('typst', note, `-o "${pdf}" --pdf-engine=typst --template=../textemplate/${name}`);
+    const text = await exec(`pdftotext "${pdf}" -`, { lineSeparator: '\n' });
     expect(text).toContain('Body of the paper.');
     expect(text).toContain('bold text');
     const blind = paperOptions(path.parse(name).name, true).some(option => option.title === 'version');
@@ -340,6 +454,17 @@ const missing = ['typst --version', 'pdftotext -v'].some(program => spawnSync(pr
   expect(await exec(`pdftotext "${dir}/paper.pdf" -`, { lineSeparator: '\n' })).toContain('Style of the test');
 });
 
+(missing ? test.skip : test).each(paperTemplates.typ)('%s prints only the number for \\ref, and reads refs.YAML', async name => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'paper-'));
+  writeFileSync(path.join(dir, 'refs.YAML'), 'a:\n  type: book\n  title: One Title\n  author: Quimbleton, Zoe\n  date: 2020\n');
+  const note = '| a |\n| - |\n| b |\n\n: T. {#tbl:a}\n\nSee \\ref{tbl:a} and @tbl:a.\n\nCited [@a].';
+  const args = `-M resolve-references=true -M "bibliography=${dir}/refs.YAML" --pdf-engine=typst --pdf-engine-opt=--root=/`;
+  await convert('typst', note, `-o "${dir}/paper.pdf" --template=../textemplate/${name} ${args}`);
+  const text = (await exec(`pdftotext "${dir}/paper.pdf" -`, { lineSeparator: '\n' })).replace(/\s+/g, ' ');
+  expect(text).toMatch(/See (1|I) and Table \1\./i);
+  expect(text).not.toContain('a?');
+});
+
 const noLatex = spawnSync('kpsewhich llncs.cls', { shell: true }).status !== 0;
 (noLatex ? test.skip : test)('LaTeX prints wide tables with equations, merged cells and emoji', async () => {
   const merged = [
@@ -353,6 +478,6 @@ const noLatex = spawnSync('kpsewhich llncs.cls', { shell: true }).status !== 0;
   ].join('\n');
   const wide = `| Name $a + b$ | Notes |\n| --- | --- |\n| Gauss | The sum $a + b$ ✅ ⭐ ${'is in a long text '.repeat(9)} |`;
   const pdf = path.join(mkdtempSync(path.join(tmpdir(), 'paper-')), 'paper.pdf');
-  await convert('latex', `# Results\n\n${wide}\n\n${merged}\n\nThe last line.`, `-o ${pdf} --template=../textemplate/lncs.tex`);
+  await convert('latex', `# Results\n\n${wide}\n\n${merged}\n\nThe last line.`, `-o "${pdf}" --template=../textemplate/lncs.tex`);
   expect(readFileSync(pdf).length).toBeGreaterThan(1000);
 });

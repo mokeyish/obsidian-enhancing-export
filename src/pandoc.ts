@@ -25,6 +25,7 @@ export async function getPandocVersion(path?: string, env?: Record<string, strin
 }
 
 const latexFolders = new Map<string, string>(); // The folder with the page numbers of the last export, by command.
+let deletions = 0;
 
 /** Return whether pandoc runs LaTeX for a command, and the command does not choose the folder itself. */
 function runsLatex(cmd: string): boolean {
@@ -39,7 +40,12 @@ function isOutdated(before: string, after: string): boolean {
 }
 
 /** Run pandoc. Keep the page numbers that LaTeX writes, because the next export then needs one LaTeX run instead of two. */
-export async function execPandoc(cmd: string, options?: ExecOptions, onWarning?: (warning: string) => void): Promise<void> {
+export async function execPandoc(
+  cmd: string,
+  options?: ExecOptions,
+  onWarning?: (warning: string) => void,
+  startedAt = deletions
+): Promise<void> {
   if (!runsLatex(cmd)) {
     await exec(cmd, options, onWarning);
     return;
@@ -66,12 +72,13 @@ export async function execPandoc(cmd: string, options?: ExecOptions, onWarning?:
   } catch (error) {
     fs.rmSync(dir, { recursive: true, force: true });
     if (kept) {
-      return execPandoc(cmd, options, onWarning); // The kept files can be the cause, so start without them.
+      return execPandoc(cmd, options, onWarning, startedAt); // The kept files can be the cause, so start without them.
     }
     throw error;
   }
-  if (latexFolders.has(cmd)) {
-    fs.rmSync(dir, { recursive: true, force: true }); // From an export at the same time.
+  // Another export at the same time kept its folder, or the plugin was disabled.
+  if (latexFolders.has(cmd) || startedAt !== deletions) {
+    fs.rmSync(dir, { recursive: true, force: true });
   } else {
     latexFolders.set(cmd, dir);
   }
@@ -84,6 +91,7 @@ export async function execPandoc(cmd: string, options?: ExecOptions, onWarning?:
 export function deleteLatexFolders(): void {
   latexFolders.forEach(dir => fs.rmSync(dir, { recursive: true, force: true }));
   latexFolders.clear();
+  deletions++; // An export that still runs then deletes its own folder.
 }
 
 export const PANDOC_REQUIRED_VERSION = '3.1.7';

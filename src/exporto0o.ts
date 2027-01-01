@@ -121,7 +121,6 @@ export async function exportToOo(
     mediaDir,
     options: typeof template === 'string' ? { ...options, [key]: insideQuotes(template) } : options,
     obsidianExtensions: OBSIDIAN_EXTENSIONS,
-    fromFormat: sourceFormat(await currentFile.vault.cachedRead(currentFile), app.vault.config.useMarkdownLinks),
   };
 
   const showCommandLineOutput = setting.type === 'custom' && setting.showCommandOutput;
@@ -172,7 +171,7 @@ export async function exportToOo(
   const env = (variables.env = createEnv(getPlatformValue(globalSetting.env) ?? {}, variables));
 
   const names = vault.getFiles().map(file => file.name);
-  env.OBSIDIAN_EMBEDS = JSON.stringify(embedPaths(embeds, slashedVaultDir, names));
+  env.OBSIDIAN_EMBEDS = path.join(mediaDir, 'embeds.json');
   env.OBSIDIAN_PAPER = `${typeof template === 'string' && templateName(template) in PAPERS}`; // Only papers number their sections.
 
   let pandocPath = pandoc.normalizePath(getPlatformValue(globalSetting.pandocPath));
@@ -210,6 +209,10 @@ export async function exportToOo(
   let cmd = numbersReferences ? `${cmdTpl} -M resolve-references=true` : cmdTpl;
 
   try {
+    variables.fromFormat = sourceFormat(await currentFile.vault.cachedRead(currentFile), app.vault.config.useMarkdownLinks);
+    // A file, because Linux limits the size of an environment variable.
+    fs.mkdirSync(mediaDir, { recursive: true });
+    fs.writeFileSync(env.OBSIDIAN_EMBEDS, JSON.stringify(embedPaths(embeds, slashedVaultDir, names)));
     cmd = renderTemplate(cmd, variables);
     const args = argsParser(cmd.match(/(?:[^\s"]+|"[^"]*")+/g), {
       alias: {

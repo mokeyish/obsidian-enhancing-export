@@ -10,7 +10,7 @@
 $if(natbiboptions)$
 \PassOptionsToPackage{$natbiboptions$}{natbib}
 $endif$
-\usepackage[$if(final)$main,final$elseif(submission)$main$else$preprint$endif$]{neurips_2026}
+\usepackage[$if(submission)$main$elseif(final)$main,final$else$preprint$endif$]{neurips_2026}
 
 %% ---- pandoc support (identical in every paper template) ----------------------
 \usepackage{iftex}

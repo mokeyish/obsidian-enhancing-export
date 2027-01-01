@@ -105,7 +105,7 @@ end
 local ids, headings = {}, pandoc.List()
 
 local function remember(el)
-  if el.identifier ~= '' then ids[el.identifier] = true end
+  if el.identifier ~= '' then ids[el.identifier] = el.t end
 end
 
 -- Obsidian leaves marks out of its links to headings, and pandoc makes quotes and dashes typographic.
@@ -192,9 +192,20 @@ local function callout(quote)
   return quote
 end
 
--- The path of the file that Obsidian shows for each embed, by note and link. The plugin sets it.
+local function read_file(path)
+  local handle = io.open(path, 'rb')
+  if not handle then -- Lua on Windows cannot open every name, but pandoc can.
+    local ok, _, text = pcall(pandoc.mediabag.fetch, path)
+    return ok and text or nil
+  end
+  local text = handle:read('a')
+  handle:close()
+  return text
+end
+
+-- The path of the file that Obsidian shows for each embed, by note and link. The plugin writes it to a file.
 local embeds = pandoc.system.environment().OBSIDIAN_EMBEDS
-embeds = embeds and pandoc.json.decode(embeds, false)
+embeds = embeds and pandoc.json.decode(read_file(embeds), false)
 local written = {} -- The links in the notes, by the path that replaces them.
 
 -- pandoc writes the link itself as the caption of ![[file]].
@@ -215,9 +226,9 @@ end
 
 local function is_wikilink(el) return el.title == 'wikilink' or el.classes:includes('wikilink') end
 
--- Read a text with the options of the note. A comment at its start is not a title.
-local function read(text)
-  local extensions = pandoc.List(PANDOC_READER_OPTIONS.extensions):filter(function(e) return e ~= 'pandoc_title_block' end)
+-- Read a text with the options of the note, but without one of them. A comment at its start is not a title.
+local function read(text, without)
+  local extensions = pandoc.List(PANDOC_READER_OPTIONS.extensions):filter(function(e) return e ~= 'pandoc_title_block' and e ~= without end)
   return pcall(pandoc.read, text, { format = 'markdown', extensions = extensions })
 end
 
@@ -319,14 +330,21 @@ end
 local targets, wanted = {}, {}
 local crossref = false
 
--- Take a block id such as ^abc off the end.
-local function take_block_id(content)
+-- Such as 10 ^2, which is a block id only if a link names it.
+local function is_short(name) return not name:match('%a') and #name < 6 end
+
+local function block_id(content)
   local last, before = content[#content], content[#content - 1]
   local name = last and last.t == 'Str' and last.text:match('^%^([%w-]+)$')
-  if not name or before and before.t ~= 'Space' and before.t ~= 'SoftBreak' then return nil end
-  if not wanted[name] and not name:match('%a') and #name < 6 then return nil end -- Such as 10 ^2.
+  return (not before or before.t == 'Space' or before.t == 'SoftBreak') and name or nil
+end
+
+-- Take a block id such as ^abc off the end.
+local function take_block_id(content)
+  local name = block_id(content)
+  if not name or not wanted[name] and is_short(name) then return nil end
   content:remove()
-  if before then content:remove() end
+  if #content > 0 then content:remove() end
   return name
 end
 
@@ -383,7 +401,7 @@ end
 local function identify(block, name)
   if not wanted[name] then return block end
   if targets['^' .. name] then
-    targets['^' .. name].twice = true
+    targets['^' .. name].twice = is_short(name) -- Another name that comes twice is in the same text.
     return block
   end
   local label = (block.t == 'Para' or block.t == 'Plain') and label_of(block.content)
@@ -492,37 +510,78 @@ local function tex_reference(el)
   return pandoc.RawInline('typst', number:format(target.id, command == 'eqref' and '(1)' or '1', target.id))
 end
 
-local embedded = {} -- The block ids of the notes whose text is in the PDF, by the name of the note.
+-- The notes whose text is in the PDF, by path: the names in their embeds and the block ids in the text.
+local embedded = {}
+local function slashed(path) return (path:gsub('\\', '/')) end
+local main_note = slashed(PANDOC_STATE.input_files[1] or '')
+local owners = {} -- The note and the block id in it, by the id in the PDF.
 
--- Return the part of a link after the #, if it goes to this note or to a note whose text is here too, and the block ids there.
+-- Give each block id to one note. In another note, the same id gets a number. Fill ids with the new id for each old one.
+local function own_block_ids(blocks, path, ids)
+  local function own(block)
+    local name = block_id(block.content)
+    if not name then return nil end
+    local unique, owner, n = name, path .. '^' .. name, 1
+    while owners[unique] and owners[unique] ~= owner and not is_short(name) do
+      n = n + 1
+      unique = name .. '-' .. n
+    end
+    owners[unique] = owner
+    ids['^' .. name] = '^' .. unique
+    block.content[#block.content] = pandoc.Str('^' .. unique)
+    return block
+  end
+  return blocks:walk({ Para = own, Plain = own, Header = own })
+end
+
+-- Return the part of a link after the #, and the embedded notes that it can mean. A link in the main note to itself has none.
 local function local_target(link)
   local note, target = link.target:match('^([^#]*)#(.+)$')
-  if note == '' then return target end
-  local name = note and not note:match('^%a[%w+.-]*:') and decode(note):gsub('%.md$', ''):match('[^/]+$')
-  if name and embedded[name] then return target, name end
+  if target and is_wikilink(link) then target = target:gsub('\\$', '') end
+  local source = embedded[link.attributes['obsidian-note']]
+  if note == '' then return source and source.ids[target] or target, source and { [link.attributes['obsidian-note']] = source } end
+  if not note or note:match('^%a[%w+.-]*:') then return nil end
+  local name, notes = decode(note):gsub('%.md$', ''):gsub('^[./]*/', ''), {}
+  for path, found in pairs(embedded) do
+    if found.names[name] or ('/' .. slashed(path)):sub(-#name - 4) == '/' .. name .. '.md' then notes[path] = found end
+  end
+  for _, found in pairs(notes) do
+    if found.ids[target] then return found.ids[target], notes end
+  end
+  if next(notes) then return target, notes end
 end
 
 local function Link(link)
-  local target, note = local_target(link)
+  local target, notes = local_target(link)
+  link.attributes['obsidian-note'] = nil
   if not target then
     local dead = link.target == '' or is_wikilink(link) and not link.target:match('^%a+://')
     return dead and link.content or nil -- A PDF cannot open another note.
   end
-  if is_wikilink(link) then target = target:gsub('\\$', '') end
+  local function in_notes(test)
+    for path, found in pairs(notes) do if test(path, found) then return true end end
+    return false
+  end
   if stringify(link) == link.target then link.content = { pandoc.Str(target) } end
   local block = targets[target]
-  if note and block and (block.twice or target:match('^%^') and not embedded[note][target]) then block = nil end
+  local function has_block(_, found)
+    for _, id in pairs(found.ids) do if id == target then return true end end
+  end
+  if notes and block and (block.twice or target:match('^%^') and not in_notes(has_block)) then block = nil end
   if block and block.kind and stringify(link) == target then return reference(block) end
-  if ids[target] and not note then return link end
+  if ids[target] and ids[target] ~= 'Header' and not notes then return link end
   local name = decode(target)
-  local headings = note and headings:filter(function(h) return h.note == note end) or headings
-  local id = block and block.id or find(headings, name, function(s) return s end) or find(headings, name, plain)
+  local function find_in(list) return find(list, name, function(s) return s end) or find(list, name, plain) end
+  local own = headings:filter(function(h) return notes and in_notes(function(path) return h.note == path end) or not notes and not h.note end)
+  local chosen = not is_wikilink(link) and own:find_if(function(h) return h.written == target end) -- A Markdown link names an id.
+  local id = chosen and chosen.id or block and block.id or find_in(own) or not notes and find_in(headings)
+  if not id and link.target:sub(1, 1) == '#' and (not notes or not is_wikilink(link)) and ids[target] then return link end
   if id then
     link.target = '#' .. id
     return link
   end
   if is_wikilink(link) then io.stderr:write('No target for the link #' .. target .. '\n') end
-  return (TYPST or note or target:sub(1, 1) == '^') and link.content or link -- Typst stops at a link without a target.
+  return (TYPST or notes or target:sub(1, 1) == '^') and link.content or link -- Typst stops at a link without a target.
 end
 
 -- Point @fig:one at the figure. A citation of a source stays.
@@ -620,14 +679,8 @@ local function find_note(name, source)
   if embeds then
     local path = (embeds[source] or {})[name]
     if not path or not path:match('%.md$') then return nil end
-    local handle = io.open(path, 'rb')
-    if not handle then -- Lua on Windows cannot open every name, but pandoc can.
-      local ok, _, text = pcall(pandoc.mediabag.fetch, path)
-      return ok and path or nil, text
-    end
-    local text = handle:read('a')
-    handle:close()
-    return path, text
+    local text = read_file(path)
+    return text and path, text
   end
   name = name:gsub('%.md$', '')
   for _, file in ipairs({ name, name:match('[^/]+$') }) do
@@ -672,6 +725,32 @@ end
 
 local clean
 
+-- Return the id that pandoc gives to a heading with this text.
+local function heading_id(text)
+  local html = pandoc.write(pandoc.Pandoc({ pandoc.Header(1, pandoc.Inlines(text)) }), 'html')
+  return pandoc.read(html, 'html').blocks[1].identifier
+end
+
+-- Strip all blocks. The automatic id of a heading also holds the text of its comment, so make a new one.
+local function strip_blocks(blocks, source)
+  local found = false
+  blocks = blocks:walk({ Header = function(h)
+    if not stringify(h):find('%%', 1, true) then return nil end
+    found, h.attributes['obsidian-comment'] = true, 'true'
+    return h
+  end })
+  if not found then return strip(blocks) end
+  local chosen = {} -- Without automatic ids, pandoc gives only those that the author wrote.
+  local ok, doc = read(source or '', 'auto_identifiers')
+  if ok then doc:walk({ Header = function(h) chosen[h.identifier] = true end }) end
+  return strip(blocks):walk({ Header = function(h)
+    if not h.attributes['obsidian-comment'] then return nil end
+    h.attributes['obsidian-comment'] = nil
+    if not chosen[h.identifier] then h.identifier = heading_id(stringify(h)) end
+    return h
+  end })
+end
+
 local function embed_notes(blocks, open, source)
   return blocks:walk({
     Image = function(image) return locate(image, source) end,
@@ -683,14 +762,16 @@ local function embed_notes(blocks, open, source)
       if not path or open[path] then return nil end
       local ok, doc = read(text)
       if not ok then error('Could not read ' .. path .. ': ' .. tostring(doc)) end
-      local part = clean(doc.blocks)
+      local part = clean(doc.blocks, text)
       if heading ~= '' then part = section(part, heading) end
       if not part then return nil end
-      name = name:match('[^/]*$')
-      embedded[name] = embedded[name] or {}
-      part = part:walk({
-        Header = function(h) h.attributes['obsidian-note'] = name; return h end,
-        Str = function(str) if str.text:match('^%^') then embedded[name][str.text] = true end end,
+      local found = embedded[path] or { names = {}, ids = {} }
+      embedded[path] = found
+      found.names[name:gsub('%.md$', '') .. ''] = true
+      part = own_block_ids(part, slashed(path), found.ids):walk({
+        Header = function(h) h.attributes['obsidian-note'] = path; return h end,
+        -- A note that shows a part of itself also has the targets of the links in that part.
+        Link = slashed(path) ~= main_note and function(link) if link.target:sub(1, 1) == '#' then link.attributes['obsidian-note'] = path; return link end end or nil,
       })
       return embed_notes(part, setmetatable({ [path] = true }, { __index = open }), path), false
     end,
@@ -713,8 +794,8 @@ local function Meta(meta)
   return meta
 end
 
-clean = function(blocks)
-  blocks = strip(blocks:walk({ BulletList = keep_empty_items, OrderedList = keep_empty_items }):walk({ Blocks = end_lists }))
+clean = function(blocks, source)
+  blocks = strip_blocks(blocks:walk({ BulletList = keep_empty_items, OrderedList = keep_empty_items }):walk({ Blocks = end_lists }), source)
   return blocks:walk({ Para = drop_empty, Plain = drop_empty }):walk({
     BulletList = drop_empty_items,
     OrderedList = drop_empty_items,
@@ -745,7 +826,7 @@ return {
     Pandoc = function(doc)
       crossref = doc.meta['resolve-references'] and (LATEX or TYPST) or false
       for key, value in pairs(doc.meta) do doc.meta[key] = strip_property(value) end
-      doc.blocks = embed_notes(clean(doc.blocks), {}, '')
+      doc.blocks = embed_notes(own_block_ids(clean(doc.blocks, main_note ~= '' and read_file(main_note)), main_note, {}), {}, '')
       if pandoc.system.environment().OBSIDIAN_PAPER == 'true' then doc = complete_paper(doc) end
       doc:walk({
         Link = function(link) wanted[decode(local_target(link) or ''):match('^%^([%w-]+)') or ''] = true end,
@@ -767,7 +848,7 @@ return {
         h.identifier = id .. '-' .. n
       end
       remember(h)
-      headings:insert({ text = stringify(h), level = h.level, id = h.identifier, note = h.attributes['obsidian-note'] })
+      headings:insert({ text = stringify(h), level = h.level, id = h.identifier, written = id, note = h.attributes['obsidian-note'] })
       h.attributes['obsidian-note'] = nil
       if id:match('^sec:') then targets[id] = { id = h.identifier, text = h.content } end
       return h

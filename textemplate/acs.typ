@@ -260,23 +260,23 @@ $endif$
 #let bibliography-files = ($for(bibliography)$"$bibliography$", $endfor$).map(it => it.replace("\\", "").replace(regex("\n *"), " "))
 #let bibliography-keys = if native-bibliography {
   bibliography-files.map(it => {
-    if it.ends-with(regex("\\.ya?ml")) { yaml(it).keys() } else {
+    if it.ends-with(regex("(?i)\\.ya?ml")) { yaml(it).keys() } else {
       read(it).matches(regex("@\\w+\\s*[{(]\\s*([^\\s,]+)\\s*,")).map(it => it.captures.first())
     }
   }).flatten()
 } else { () }
 // Without pandoc-crossref, @fig:one arrives here as a citation. Point it at the figure.
-#let resolve(key, otherwise) = context {
+#let resolve(key, otherwise, bare: false) = context {
   let found = query(key)
   if found.len() > 0 and found.first().func() == figure and found.first().numbering != none {
     let it = found.first()
-    link(it.location())[#it.supplement~#numbering(it.numbering, ..it.counter.at(it.location()))]
+    link(it.location())[#if not bare [#it.supplement~]#numbering(it.numbering, ..it.counter.at(it.location()))]
   } else if found.len() > 0 and found.first().func() == heading {
     link(found.first().location(), found.first().body)
   } else if str(key) in bibliography-keys { otherwise } else if otherwise.at("form", default: "normal") != none [*\[#str(key)?\]*]
 }
 #show cite: it => resolve(it.key, it)
-#show ref: it => resolve(it.target, it)
+#show ref: it => resolve(it.target, it, bare: it.supplement == none) // LaTeX prints only the number for \ref.
 // Fonts that macOS and Windows have. Typst ships the second one, for Linux.
 #let serif-font = ("Times New Roman", "Libertinus Serif")
 #let sans-font = ("Arial", "Libertinus Serif")

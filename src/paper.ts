@@ -261,17 +261,32 @@ export function rememberValues(name: string | null, values: Values, note: Values
   return { ...saved, [`${name}`]: remember(`${name}`, allOptions(name)), [COMMON]: remember(COMMON, COMMON_OPTIONS) };
 }
 
-/** Return the version if the user chose another one than the note has, so that the next export can repeat it. */
-export function chosenVersion(name: string | null, values: Values, note: Values): Values {
-  const keys = allOptions(name)
+/** List the properties that choose a version, such as the one for review. */
+const versionKeys = (name: string | null): string[] =>
+  allOptions(name)
     .filter(o => o.forget)
     .flatMap(optionKeys);
+
+/** Return the version if the user chose another one than the note has, so that the next export can repeat it. */
+export function chosenVersion(name: string | null, values: Values, note: Values): Values {
+  const keys = versionKeys(name);
   return keys.some(k => values[k] !== note[k]) ? Object.fromEntries(keys.map(k => [k, values[k]])) : {};
 }
 
-/** Return the version of the last export, unless the note says since then that it is for a blind review. */
-export const previousVersion = (file: string, note: Values, { lastVersion, lastChanges }: LastExport): Values =>
-  note.submission === true && !(lastChanges?.file === file && 'submission' in lastChanges.values) ? {} : (lastVersion ?? {});
+/** Return whether a note says since its last export that it is for a blind review. */
+const isNowForReview = (file: string, note: Values, { lastChanges }: LastExport): boolean =>
+  !!text(note.submission) && !(lastChanges?.file === file && 'submission' in lastChanges.values);
+
+/** Return the version of the last export, unless the note is now for a blind review. */
+export const previousVersion = (file: string, note: Values, last: LastExport): Values =>
+  isNowForReview(file, note, last) ? {} : (last.lastVersion ?? {});
+
+/** Return what the next export of a note repeats from the last one, without a version that could show the authors. */
+export function previousValues(name: string | null, file: string, note: Values, last: LastExport): Values {
+  const changes = Object.entries(last.lastChanges?.file === file ? last.lastChanges.values : {});
+  const hidden = isNowForReview(file, note, last) ? versionKeys(name) : [];
+  return { ...previousVersion(file, note, last), ...Object.fromEntries(changes.filter(([key]) => !hidden.includes(key))) };
+}
 
 /** Return the values that differ from those in the note, so that the next export of the same note can repeat them. */
 export const changedValues = (values: Values, note: Values): Values =>
@@ -345,9 +360,12 @@ export const hasUnreadableProperties = (markdown: string, note: Values): boolean
 /** Return whether a note has a section that can show who wrote it. */
 export const hasThanks = (markdown: string): boolean => /^#+[ \t]+([\d.]+[ \t]+)?(acknowledge?ments?|funding)\b/im.test(markdown);
 
+/** Return whether a note describes its sources itself. Only pandoc can read these, and a list of links is something else. */
+const hasReferences = (note: Values): boolean => Array.isArray(note.references) && note.references.some(source => source?.id);
+
 /** Return whether nothing gives pandoc the sources: no property, no choice in the dialog and no argument. */
 export const lacksBibliography = (values: Values, { note, otherArguments }: PaperContext): boolean =>
-  !text(values.bibliography) && !note.references && !/bibliography|--defaults|--metadata-file|(^|\s)-d\s/.test(otherArguments);
+  !text(values.bibliography) && !hasReferences(note) && !/bibliography|--defaults|--metadata-file|(^|\s)-d\s/.test(otherArguments);
 
 /** Return the pandoc arguments for the values that differ from the note, so that an untouched dialog adds none. */
 export function paperArguments(name: string | null, values: Values, context: PaperContext): string {
@@ -382,7 +400,7 @@ export function paperArguments(name: string | null, values: Values, context: Pap
   const sources = [values.bibliography].flat().map(text).filter(Boolean);
   const fromNote = ['bibliography', 'csl'].every(key => text(values[key]) === text(note[key]));
   // Typst itself makes the citations if the note sets a bibliography that it can read.
-  const byTypst = typst && fromNote && sources.every(f => /\.(bib|ya?ml)$/i.test(f));
+  const byTypst = typst && fromNote && !hasReferences(note) && sources.every(f => /\.(bib|ya?ml)$/i.test(f));
   // It only looks next to the note.
   const elsewhere = (file: string) => file && !findFile(file, dirs.slice(-1)) && findFile(file, dirs);
   if (byTypst && sources.some(elsewhere)) {
@@ -394,7 +412,12 @@ export function paperArguments(name: string | null, values: Values, context: Pap
   }
   // Without a template, a bibliography in the note had no effect before.
   const ignored = !name && fromNote && sources.some(f => !findFile(f, dirs));
-  if (sources.length > 0 && !byTypst && !ignored && !typed(/--(citeproc|natbib|biblatex)|pandoc-citeproc|(^|\s)-[spNi]*C[spNi]*(\s|$)/)) {
+  if (
+    (sources.length > 0 || hasReferences(note)) &&
+    !byTypst &&
+    !ignored &&
+    !typed(/--(citeproc|natbib|biblatex)|pandoc-citeproc|(^|\s)-[spNi]*C[spNi]*(\s|$)/)
+  ) {
     args.push('--citeproc');
   }
   if (!typst && name === 'dissertation' && text(values.book) && !typed(/--top-level-division/)) {

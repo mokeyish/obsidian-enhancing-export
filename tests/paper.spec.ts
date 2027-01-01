@@ -8,6 +8,7 @@ import {
   Values,
   changedValues,
   chosenVersion,
+  previousValues,
   previousVersion,
   hasCitations,
   hasThanks,
@@ -29,6 +30,9 @@ import {
 const root = path.join(module.path, '..');
 const SECTIONS: Record<string, string> = { '.tex': 'section-numbering', '.typ': '' }; // The property that only the other format reads.
 const context = (o: Partial<PaperContext> = {}): PaperContext => ({ note: {}, typst: true, otherArguments: '', dirs: [], ...o });
+// Write expected arguments for the shell of this platform.
+const shell = (args: string) =>
+  args.replace(/"(.*?)"/g, (_, value) => quote(process.platform === 'win32' ? value.replaceAll('\\', '/') : value));
 
 test('every included template has an entry, a preview, and reads the properties that its options set', () => {
   const files = fs.readdirSync(`${root}/textemplate`).filter(f => /\.(typ|tex)$/.test(f));
@@ -67,7 +71,7 @@ test('an untouched dialog adds no arguments', () => {
 test('the dialog wins over the note', () => {
   const note = { submission: true, journal: 'Cell' };
   const values = { ...startValues('elsevier', note), submission: false, journal: 'A & B' };
-  expect(paperArguments('elsevier', values, context({ note }))).toBe('-M "submission=false" -M "journal=A & B"');
+  expect(paperArguments('elsevier', values, context({ note }))).toBe(shell('-M "submission=false" -M "journal=A & B"'));
 });
 
 test('the version always starts from the note, and the other values are remembered for each template', () => {
@@ -99,10 +103,34 @@ test('a version of the last export does not show the authors of a note that is n
   expect(previousVersion('b.md', {}, {})).toEqual({});
 });
 
+test('"Export with Previous" also leaves out a version among the changes of a note that is now for review', () => {
+  const values = { final: true, journal: 'Cell' };
+  const last = { lastVersion: { submission: false, final: true }, lastChanges: { file: 'a.md', values } };
+  expect(previousValues('neurips', 'a.md', { submission: true, final: false, journal: 'Nature' }, last)).toEqual({ journal: 'Cell' });
+  expect(previousValues('neurips', 'a.md', { final: false, journal: 'Nature' }, last)).toMatchObject(values);
+  for (const submission of ['yes', 'true', 1]) {
+    expect(previousValues('neurips', 'a.md', { submission, final: false }, last)).toEqual({ journal: 'Cell' });
+  }
+  const chosen = { ...last, lastChanges: { file: 'a.md', values: { ...values, submission: false } } };
+  expect(previousValues('neurips', 'a.md', { submission: true, final: false }, chosen)).toMatchObject({ submission: false, final: true });
+  expect(previousValues('neurips', 'b.md', { journal: 'Nature' }, last)).toEqual(last.lastVersion);
+});
+
+test('sources in the note itself need citeproc, also next to a file that Typst can read', () => {
+  const note = { references: [{ id: 'a', title: 'One' }] };
+  const both = { ...note, bibliography: 'refs.bib' };
+  for (const typst of [true, false]) {
+    expect(paperArguments('acm', {}, context({ note, typst }))).toBe('--citeproc');
+    expect(paperArguments('acm', { bibliography: 'refs.bib' }, context({ note: both, typst }))).toBe('--citeproc');
+    expect(paperArguments('acm', {}, context({ note, typst, otherArguments: '-C' }))).toBe('');
+    expect(paperArguments('acm', {}, context({ note: { references: '[[Note]]' }, typst }))).toBe('');
+  }
+});
+
 test('a bibliography turns on citations, unless the user already does that', () => {
   const values = { bibliography: 'refs.bib' };
-  expect(paperArguments('icml', values, context())).toBe('--bibliography="refs.bib" --citeproc');
-  expect(paperArguments('icml', values, context({ otherArguments: '--citeproc' }))).toBe('--bibliography="refs.bib"');
+  expect(paperArguments('icml', values, context())).toBe(shell('--bibliography="refs.bib" --citeproc'));
+  expect(paperArguments('icml', values, context({ otherArguments: '--citeproc' }))).toBe(shell('--bibliography="refs.bib"'));
   expect(paperArguments('icml', {}, context())).toBe('');
   expect(paperArguments('icml', values, context({ note: values }))).toBe('');
   expect(paperArguments('icml', values, context({ note: values, typst: false }))).toBe('--citeproc');
@@ -121,7 +149,7 @@ test.each([
 test('a bibliography can come from the dialog, the note or the arguments', () => {
   expect(lacksBibliography({}, context())).toBe(true);
   expect(lacksBibliography({ bibliography: 'refs.bib' }, context())).toBe(false);
-  expect(lacksBibliography({}, context({ note: { references: [{}] } }))).toBe(false);
+  expect(lacksBibliography({}, context({ note: { references: [{ id: 'a' }] } }))).toBe(false);
   expect(lacksBibliography({}, context({ otherArguments: '--bibliography=refs.bib' }))).toBe(false);
 });
 
@@ -134,14 +162,14 @@ test('the last PDF engine in the arguments counts, and not its options', () => {
 test('chosen files are found in the vault', () => {
   const dirs = [`${root}/src`];
   expect(paperArguments('dissertation', { 'titlepage-logo': 'paper.ts' }, context({ dirs }))).toBe(
-    `-M "titlepage-logo=${root}/src/paper.ts"`
+    shell(`-M "titlepage-logo=${root}/src/paper.ts"`)
   );
 });
 
 test('only the LaTeX book layout needs chapters from pandoc', () => {
   const values = { book: true };
-  expect(paperArguments('dissertation', values, context({ typst: false }))).toBe('-M "book=true" --top-level-division=chapter');
-  expect(paperArguments('dissertation', values, context())).toBe('-M "book=true"');
+  expect(paperArguments('dissertation', values, context({ typst: false }))).toBe(shell('-M "book=true" --top-level-division=chapter'));
+  expect(paperArguments('dissertation', values, context())).toBe(shell('-M "book=true"'));
 });
 
 test('a mix in the note that no choice covers selects nothing', () => {
@@ -162,19 +190,21 @@ test('a change of template keeps the version and the bibliography, but not the o
 test('citeproc never runs twice', () => {
   const values = { bibliography: 'refs.bib' };
   for (const otherArguments of ['-C', '-s -C --toc', '-Cs', '--citeproc', '--natbib']) {
-    expect(paperArguments('icml', values, context({ otherArguments }))).toBe('--bibliography="refs.bib"');
+    expect(paperArguments('icml', values, context({ otherArguments }))).toBe(shell('--bibliography="refs.bib"'));
   }
   expect(paperArguments('icml', values, context({ otherArguments: '--resource-path="/My-C x"' }))).toContain('--citeproc');
 });
 
 test('a cleared bibliography does not become an empty file name', () => {
   const note = { bibliography: 'refs.bib' };
-  expect(paperArguments('icml', { bibliography: '' }, context({ note, otherArguments: '--citeproc' }))).toBe('-M "bibliography=false"');
+  expect(paperArguments('icml', { bibliography: '' }, context({ note, otherArguments: '--citeproc' }))).toBe(
+    shell('-M "bibliography=false"')
+  );
 });
 
 test('LaTeX gets the path of a logo without escapes, which break a path such as iCloud~md~obsidian', () => {
   const values = { 'titlepage-logo': 'a~b.png' };
-  expect(paperArguments('dissertation', values, context({ typst: false }))).toBe('-V "titlepage-logo=a~b.png"');
+  expect(paperArguments('dissertation', values, context({ typst: false }))).toBe(shell('-V "titlepage-logo=a~b.png"'));
 });
 
 test('cmd.exe sees no special characters in a quoted value', () => {
@@ -191,7 +221,7 @@ test('a version picked in any template also decides in every other template, wha
       for (const to of names) {
         const values = { ...startValues(to, note), ...sharedValues(picked) };
         for (const typst of [true, false]) {
-          expect(paperArguments(to, values, context({ note, typst }))).toBe('-M "submission=true" -M "final=false"');
+          expect(paperArguments(to, values, context({ note, typst }))).toBe(shell('-M "submission=true" -M "final=false"'));
         }
       }
     }
@@ -213,10 +243,10 @@ test('a logo in the note is found in any form, and a web address is left to the 
     ];
   };
   for (const form of ['logo.pdf', '[[logo.pdf]]', '![[logo.pdf|80]]', '![](logo.pdf)']) {
-    expect(logo(form)).toEqual(['-M "titlepage-logo=/vault/files/logo.pdf"', []]);
+    expect(logo(form)).toEqual([shell('-M "titlepage-logo=/vault/files/logo.pdf"'), []]);
   }
   for (const form of ['https://a.org/logo?b=1&c=2', '![](https://a.org/logo?b=1&c=2)']) {
-    expect(logo(form)).toEqual(['-M "titlepage-logo=https://a.org/logo?b=1&c=2"', []]);
+    expect(logo(form)).toEqual([shell('-M "titlepage-logo=https://a.org/logo?b=1&c=2"'), []]);
   }
   expect(logo('gone.png')).toEqual(['', ['gone.png']]);
 });
@@ -246,7 +276,7 @@ test('without a template, a bibliography that does not exist does not stop the e
 
 test('a cleared text does not print the word false', () => {
   const note = { 'running-title': 'Short' };
-  expect(paperArguments('biorxiv', { 'running-title': '' }, context({ note }))).toBe('-M "running-title="');
+  expect(paperArguments('biorxiv', { 'running-title': '' }, context({ note }))).toBe(shell('-M "running-title="'));
 });
 
 (process.platform === 'win32' ? test.skip : test)('a template name with special characters reaches the command unchanged', () => {
@@ -257,7 +287,7 @@ test('a cleared text does not print the word false', () => {
 test('a citation style makes pandoc write the citations, and each template has its own', () => {
   const note = { bibliography: 'refs.bib' };
   const values = { ...note, csl: 'ieee.csl' };
-  expect(paperArguments('ieee', values, context({ note }))).toBe('--csl="ieee.csl" --citeproc');
+  expect(paperArguments('ieee', values, context({ note }))).toBe(shell('--csl="ieee.csl" --citeproc'));
   expect(paperArguments('ieee', values, context({ note: values }))).toBe('');
   const saved = rememberValues('ieee', values, note);
   expect(startValues('ieee', note, saved).csl).toBe('ieee.csl');
@@ -270,13 +300,13 @@ test('Typst gets the full path of a bibliography that is not next to the note', 
   fs.writeFileSync(`${vault}/refs.bib`, '');
   const args = (bibliography: string) =>
     paperArguments('acm', { bibliography }, context({ note: { bibliography }, dirs: [vault, path.join(vault, 'papers')] }));
-  expect(args('refs.bib')).toBe(`-M "bibliography=${path.join(vault, 'refs.bib')}"`);
+  expect(args('refs.bib')).toBe(shell(`-M "bibliography=${path.join(vault, 'refs.bib')}"`));
   expect(args('../refs.bib')).toBe('');
   expect(args('missing.bib')).toBe(''); // The error of Typst names it.
   fs.writeFileSync(`${vault}/ieee.csl`, '');
   const note = { bibliography: 'refs.bib', csl: 'ieee.csl' };
   expect(paperArguments('acm', note, context({ note, dirs: [vault, path.join(vault, 'papers')] }))).toBe(
-    `-M "bibliography=${path.join(vault, 'refs.bib')}" -M "csl=${path.join(vault, 'ieee.csl')}"`
+    shell(`-M "bibliography=${path.join(vault, 'refs.bib')}" -M "csl=${path.join(vault, 'ieee.csl')}"`)
   );
   fs.rmSync(vault, { recursive: true });
 });
