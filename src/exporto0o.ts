@@ -10,6 +10,7 @@ import { exec, renderTemplate, getPlatformValue, trimQuotes } from './utils';
 import ProgressBar from './ui/components/ProgressBar';
 import type ExportPlugin from './main';
 import pandoc from './pandoc';
+import { errorReason } from './utils';
 
 export async function exportToOo(
   plugin: ExportPlugin,
@@ -130,6 +131,7 @@ export async function exportToOo(
   const showCommandLineOutput = setting.type === 'custom' && setting.showCommandOutput;
   const openExportedFileLocation = setting.openExportedFileLocation ?? globalSetting.openExportedFileLocation;
   const openExportedFile = setting.openExportedFile ?? globalSetting.openExportedFile;
+  let extCmd: string | undefined; // The command that runs after the export.
 
   if (showOverwriteConfirmation && fs.existsSync(outputPath)) {
     // const msgBox = new MessageBox(this.app, {
@@ -234,7 +236,7 @@ export async function exportToOo(
         await ct.remote.shell.openPath(actualOutputPath);
       }
       if (setting.type === 'pandoc' && setting.runCommand === true && setting.command) {
-        const extCmd = renderTemplate(setting.command, variables);
+        extCmd = renderTemplate(setting.command, variables);
         await exec(extCmd, { cwd: variables.currentDir, env });
       }
       // success
@@ -253,9 +255,9 @@ export async function exportToOo(
     progressBarHide?.();
     new MessageBox(app, {
       title: lang.exportFailed,
-      message: String(err).replace(/^Error: Command failed: .*\n(?=.*\S)/, ''), // The first line only repeats the command.
+      message: errorReason(err, extCmd ?? cmd),
       buttons: 'Ok',
-      copyable: { [lang.messageBox.copyCommand]: cmd, [lang.messageBox.copyError]: String(err) },
+      copyable: { [lang.messageBox.copyCommand]: extCmd ?? cmd, [lang.messageBox.copyError]: String(err) },
     }).open();
     onFailure && onFailure();
   }
