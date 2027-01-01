@@ -1,5 +1,8 @@
 import { createServer } from 'http';
 import { AddressInfo } from 'net';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
 import { exec } from './common';
 import { sourceFormat } from '../src/utils';
 
@@ -28,7 +31,7 @@ test('links to headings reach the heading, and a link to none becomes text', asy
 
 test('keeps list items that were empty before', async () => {
   const items = async (filter: string) =>
-    (await exec(`printf 'C.\\n\\n- a\\n-\\n- c\\n' | pandoc ${filter} -t latex`, { lineSeparator: '\n' })).match(/\\item/g).length;
+    (await exec(`pandoc ${filter} -t latex`, { lineSeparator: '\n', input: 'C.\n\n- a\n-\n- c\n' })).match(/\\item/g).length;
   expect(await items('-L ../lua/obsidian.lua')).toBe(await items(''));
 });
 
@@ -49,22 +52,30 @@ test('downloads a logo, and leaves it out when the address has no picture', asyn
   }
 });
 
+// Another system reads C:/ as a file in the folder C:, so this also runs there.
+(process.platform === 'win32' ? test.skip : test)('copies a logo from another drive, because Typst cannot read it there', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'drive-'));
+  mkdirSync(path.join(dir, 'C:/C# 100%25'), { recursive: true });
+  writeFileSync(path.join(dir, 'C:/C# 100%25/my logo.png'), 'picture');
+  const command = `pandoc -L ../lua/obsidian.lua -M "titlepage-logo=C:/C# 100%25/my logo.png" --resource-path="${dir}" --extract-media="${dir}/media" -t json`;
+  const logo = JSON.parse(await exec(command, { lineSeparator: '\n', input: 'Text.\n' })).meta['titlepage-logo'].c[0];
+  expect(readFileSync(logo.c[2][0], 'utf-8')).toBe('picture');
+});
+
 test('downloads no logo that only the note asks for, because the template can have no place for it', async () => {
   const url = 'http://127.0.0.1:1/logo.png';
-  const note = `printf -- '---\\ntitlepage-logo: ${url}\\n---\\n\\nText.\\n'`;
-  const output = await exec(`${note} | pandoc -L ../lua/obsidian.lua -t json`, { lineSeparator: '\n' });
+  const input = `---\ntitlepage-logo: ${url}\n---\n\nText.\n`;
+  const output = await exec('pandoc -L ../lua/obsidian.lua -t json', { lineSeparator: '\n', input });
   expect(output).toContain(url);
 });
 
 test('a comment at the start of a note is not a title', async () => {
   const note = '%%secret%%\n\nText.\n';
   const format = sourceFormat(note, false);
-  const output = await exec(
-    `printf '${note.replaceAll('%', '%%').replaceAll('\n', '\\n')}' | pandoc -s -f ${format} -L ../lua/obsidian.lua -t latex`,
-    {
-      lineSeparator: '\n',
-    }
-  );
+  const output = await exec(`pandoc -s -f ${format} -L ../lua/obsidian.lua -t latex`, {
+    lineSeparator: '\n',
+    input: note,
+  });
   expect(output).not.toContain('secret');
   expect([sourceFormat('% Title', false), sourceFormat('', true)]).toEqual(['markdown+wikilinks_title_after_pipe', 'markdown']);
 });

@@ -16,6 +16,7 @@ import {
   lacksBibliography,
   insideQuotes,
   missingFiles,
+  onDrive,
   optionKeys,
   paperArguments,
   paperOptions,
@@ -25,6 +26,7 @@ import {
   selectedChoice,
   sharedValues,
   startValues,
+  typstPath,
 } from '../src/paper';
 
 const root = path.join(module.path, '..');
@@ -165,7 +167,7 @@ test('the last PDF engine in the arguments counts, and not its options', () => {
 test('chosen files are found in the vault', () => {
   const dirs = [`${root}/src`];
   expect(paperArguments('dissertation', { 'titlepage-logo': 'paper.ts' }, context({ dirs }))).toBe(
-    shell(`-M "titlepage-logo=${root}/src/paper.ts"`)
+    shell(`-M "titlepage-logo=${typstPath(root)}/src/paper.ts"`)
   );
 });
 
@@ -298,18 +300,73 @@ test('a citation style makes pandoc write the citations, and each template has i
   expect(missingFiles('ieee', values, context({ note }))).toEqual(['ieee.csl']);
 });
 
+test('Typst gets a Windows path without the drive, and only for files on the drive of the note', () => {
+  expect(typstPath('C:\\my papers\\refs.bib', 'win32')).toBe('/my papers/refs.bib');
+  expect(typstPath('..\\refs.bib', 'win32')).toBe('../refs.bib');
+  expect(typstPath('/notes/c:\\refs.bib', 'darwin')).toBe('/notes/c:\\refs.bib');
+  expect(onDrive('c:/refs.bib', 'C:\\notes', path.win32)).toBe(true);
+  expect(onDrive('../refs.bib', 'D:\\notes', path.win32)).toBe(true);
+  expect(onDrive('C:\\refs.bib', 'D:\\notes', path.win32)).toBe(false);
+});
+
+/** Return the arguments on Windows, without the quotes, for a note in D:\v\n and a vault in D:\v that have these files. */
+const windowsArguments = (note: Values, chosen: Values = {}, o: Partial<PaperContext> = {}, files: string[] = []): string => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  try {
+    let result: string;
+    jest.isolateModules(() => {
+      jest.doMock('path', () => path.win32);
+      jest.doMock('fs', () => ({ existsSync: (file: string) => files.includes(file) }));
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const paper = require('../src/paper') as { paperArguments: typeof paperArguments };
+      result = paper.paperArguments('dissertation', { ...note, ...chosen }, context({ note, dirs: ['D:\\v', 'D:\\v\\n'], ...o }));
+    });
+    return result.replace(/\^?"/g, '');
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+    jest.dontMock('path').dontMock('fs');
+  }
+};
+
+test.each([
+  ['a file next to the note', { bibliography: 'refs.bib' }, {}, {}, ''],
+  ['a file on the same drive', { bibliography: 'D:\\z\\refs.bib' }, {}, {}, '-M bibliography=/z/refs.bib'],
+  ['a file on another drive', { bibliography: 'C:\\refs.bib' }, {}, {}, '-M bibliography=C:/refs.bib --citeproc'],
+  ['a file for LaTeX', { bibliography: 'sub\\refs.bib' }, {}, { typst: false }, '-M bibliography=sub/refs.bib --citeproc'],
+  ['a chosen style', { bibliography: 'sub\\refs.bib' }, { csl: 'D:\\a.csl' }, {}, '--csl=D:/a.csl -M bibliography=sub/refs.bib --citeproc'],
+  ['a chosen file', { csl: 'sub\\a.csl' }, { bibliography: 'D:\\refs.bib' }, {}, '--bibliography=D:/refs.bib -M csl=sub/a.csl --citeproc'],
+  ['a typed style', { csl: 'x\\two.csl' }, {}, { otherArguments: '--csl=one.csl' }, ''],
+  ['a typed property', { csl: 'x\\two.csl' }, {}, { otherArguments: '-M "csl=one.csl"' }, ''],
+])('on Windows, pandoc can read the paths of the note with %s', (_, note, chosen, o, expected) => {
+  expect(windowsArguments(note, chosen, o)).toBe(expected);
+});
+
+test('on Windows, a bibliography next to the note comes before one in the vault', () => {
+  const files = ['D:\\v\\sub\\refs.bib', 'D:\\v\\n\\sub\\refs.bib'];
+  expect(windowsArguments({ bibliography: 'sub\\refs.bib' }, {}, {}, files)).toBe('-M bibliography=sub/refs.bib');
+  expect(windowsArguments({ bibliography: 'sub\\refs.bib' }, {}, {}, files.slice(0, 1))).toBe('-M bibliography=/v/sub/refs.bib');
+});
+
+test('on Windows, Typst gets a logo without the drive, and the filter copies one from another drive', () => {
+  const logo = (file: string, o = {}) => windowsArguments({}, { 'titlepage-logo': file }, o, [file]);
+  expect(logo('D:\\pics\\logo.png')).toBe('-M titlepage-logo=/pics/logo.png');
+  expect(logo('C:\\pics\\logo.png')).toBe('-M titlepage-logo=C:/pics/logo.png');
+  expect(logo('C:\\pics\\logo.png', { typst: false })).toBe('-V titlepage-logo=C:/pics/logo.png');
+});
+
 test('Typst gets the full path of a bibliography that is not next to the note', () => {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'vault-'));
   fs.writeFileSync(`${vault}/refs.bib`, '');
   const args = (bibliography: string) =>
     paperArguments('acm', { bibliography }, context({ note: { bibliography }, dirs: [vault, path.join(vault, 'papers')] }));
-  expect(args('refs.bib')).toBe(shell(`-M "bibliography=${path.join(vault, 'refs.bib')}"`));
+  expect(args('refs.bib')).toBe(shell(`-M "bibliography=${typstPath(path.join(vault, 'refs.bib'))}"`));
   expect(args('../refs.bib')).toBe('');
   expect(args('missing.bib')).toBe(''); // The error of Typst names it.
   fs.writeFileSync(`${vault}/ieee.csl`, '');
   const note = { bibliography: 'refs.bib', csl: 'ieee.csl' };
   expect(paperArguments('acm', note, context({ note, dirs: [vault, path.join(vault, 'papers')] }))).toBe(
-    shell(`-M "bibliography=${path.join(vault, 'refs.bib')}" -M "csl=${path.join(vault, 'ieee.csl')}"`)
+    shell(`-M "bibliography=${typstPath(path.join(vault, 'refs.bib'))}" -M "csl=${typstPath(path.join(vault, 'ieee.csl'))}"`)
   );
   fs.rmSync(vault, { recursive: true });
 });

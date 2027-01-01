@@ -4,12 +4,10 @@ import { exec } from './common';
 
 const templates = (extension: string) => readdirSync(path.join(__dirname, '../textemplate')).filter(f => f.endsWith(extension));
 const write = (template: string, note: string) =>
-  exec(
-    `printf '%s' '${note}' | pandoc -f markdown --template=../textemplate/${template} -t ${template.endsWith('.typ') ? 'typst' : 'latex'}`,
-    {
-      lineSeparator: '\n',
-    }
-  );
+  exec(`pandoc -f markdown --template=../textemplate/${template} -t ${template.endsWith('.typ') ? 'typst' : 'latex'}`, {
+    lineSeparator: '\n',
+    input: note,
+  });
 
 test.each(templates('.tex'))('%s prints authors written as plain names', async template => {
   const output = await write(template, '---\nauthors: [Ada Zed, Bob Yor]\n---\n\nText.\n');

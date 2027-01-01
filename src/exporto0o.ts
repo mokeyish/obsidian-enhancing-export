@@ -6,7 +6,7 @@ import process from 'process';
 import path from 'path';
 import argsParser from 'yargs-parser';
 import { Variables, ExportSetting, extractDefaultExtension as extractExtension, createEnv, templateKey } from './settings';
-import { insideQuotes, PAPERS } from './paper';
+import { insideQuotes, onDrive, PAPERS, typstPath } from './paper';
 import { templateName } from './templates';
 import { MessageBox } from './ui/message_box';
 import { Notice, TFile } from 'obsidian';
@@ -96,7 +96,7 @@ export async function exportToOo(
   const embedDirs = [...new Set([...embeds.keys()].slice(1).map(file => path.join(vaultDir, path.dirname(file.path))))].join(
     path.delimiter
   );
-  const mediaDir = path.join(os.tmpdir(), `${manifest.id}-${randomUUID()}`);
+  const mediaDir = path.join(onDrive(os.tmpdir(), vaultDir) ? os.tmpdir() : pluginDir, `${manifest.id}-${randomUUID()}`);
 
   const key = templateKey(setting);
   const template = options?.[key];
@@ -197,13 +197,13 @@ export async function exportToOo(
       'attachmentFolderPath',
       'vaultDir',
       'embedDirs',
-      'mediaDir',
     ];
 
     for (const pathKey of pathKeys) {
       const path = variables[pathKey] as string;
       variables[pathKey] = path.replaceAll('\\', '/');
     }
+    variables.mediaDir = typstPath(mediaDir);
   }
 
   const cmdTpl =

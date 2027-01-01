@@ -1,9 +1,9 @@
 import { spawnSync } from 'child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'fs';
-import { tmpdir } from 'os';
+import { devNull, tmpdir } from 'os';
 import path from 'path';
 import { exec } from './common';
-import { paperOptions } from '../src/paper';
+import { paperOptions, typstPath } from '../src/paper';
 import starter from '../src/starter';
 import { embedPaths, OBSIDIAN_EXTENSIONS } from '../src/utils';
 import type { TFile } from 'obsidian';
@@ -15,10 +15,11 @@ const embedsFile = (embeds: object) => {
   return file;
 };
 const convert = (format: string, note: string, args = '', embeds?: object) =>
-  exec(
-    `printf '%s' '${note}' | ${embeds ? `OBSIDIAN_EMBEDS='${embedsFile(embeds)}'` : ''} pandoc ${args} --resource-path=./markdowns/vault -L ../lua/obsidian.lua -f ${FORMAT} -t ${format} --wrap=none`,
-    { lineSeparator: '\n' }
-  );
+  exec(`pandoc ${args} --resource-path=./markdowns/vault -L ../lua/obsidian.lua -f ${FORMAT} -t ${format} --wrap=none`, {
+    lineSeparator: '\n',
+    input: note,
+    env: embeds ? { OBSIDIAN_EMBEDS: embedsFile(embeds) } : {},
+  });
 let latex: string;
 let typst: string;
 
@@ -182,7 +183,7 @@ test('a link to an embedded chapter goes to its figure or heading, and a link wi
   expect(output).toContain(
     'See \\figurename~\\ref{block-fig-red}, \\hyperref[first-steps]{there}, Other\\#\\^{}fig-red and \\^{}fig-zwei.'
   );
-  expect(await convert('latex', note, '2>&1 >/dev/null')).toBe('No target for the link #^fig-zwei\n');
+  expect(await convert('latex', note, `2>&1 >${devNull}`)).toBe('No target for the link #^fig-zwei\n');
 });
 
 test.each([
@@ -190,8 +191,10 @@ test.each([
   ['# A\n\n## Intro', 'true', ['section{A}', 'subsection{Intro}']],
   ['## Intro', '', ['subsection{Intro}']],
 ])('a paper from %j starts with section 1', async (note, paper, expected) => {
-  const output = await exec(`printf '%s' '${note}' | OBSIDIAN_PAPER=${paper} pandoc -L ../lua/obsidian.lua -f ${FORMAT} -t latex`, {
+  const output = await exec(`pandoc -L ../lua/obsidian.lua -f ${FORMAT} -t latex`, {
     lineSeparator: '\n',
+    input: note,
+    env: { OBSIDIAN_PAPER: paper },
   });
   expect(output.match(/(sub)*section\{\w+\}/g)).toEqual(expected);
 });
@@ -204,8 +207,10 @@ test.each([
 ])('a paper with %j and %j has the title %j above its sources', async (property, text, expected) => {
   const source = 'references:\n  - id: a\n    title: One';
   const note = `---\n${property}\n${source}\n---\n\n${text}`;
-  const output = await exec(`printf '%s' '${note}' | OBSIDIAN_PAPER=true pandoc -L ../lua/obsidian.lua --citeproc -f ${FORMAT} -t latex`, {
+  const output = await exec(`pandoc -L ../lua/obsidian.lua --citeproc -f ${FORMAT} -t latex`, {
     lineSeparator: '\n',
+    input: note,
+    env: { OBSIDIAN_PAPER: 'true' },
   });
   expect(output).toContain('One');
   expect([...output.matchAll(/section\*?\{(.+?)\}/g)].map(m => m[1])).toEqual(
@@ -244,7 +249,7 @@ test('a link to one of two embedded chapters never goes to the other one', async
     'See #link(<first-steps-1>)[a], #link(<methods>)[b], #link(<methods>)[methods], #ref(<block-fig-green>), #link(<block-fig-red-2>)[c], d, #link("https://x.org/Chapter%202#methods")[web].'
   );
   expect(tex).not.toContain('obsidian-note');
-  expect(await convert('latex', note, '2>&1 >/dev/null')).toBe('No target for the link #Gone\n');
+  expect(await convert('latex', note, `2>&1 >${devNull}`)).toBe('No target for the link #Gone\n');
 });
 
 test('a link finds the heading in the right one of two embedded notes with the same name', async () => {
@@ -382,7 +387,7 @@ test('prints check marks in LaTeX, and leaves out other emoji with a warning', a
   expect(await convert('latex', note)).toBe(
     'Done \\(\\checkmark \\) and \\(\\checkmark \\), not \\(\\times \\) or \\(\\times \\). Go now 1.\n'
   );
-  expect(await convert('latex', note, '2>&1 >/dev/null')).toBe(
+  expect(await convert('latex', note, `2>&1 >${devNull}`)).toBe(
     'LaTeX cannot print 🚀\nLaTeX cannot print ⚠\nLaTeX cannot print ⭐\nLaTeX cannot print ⏳\n'
   );
   expect(await convert('typst', note)).toContain('🚀');
@@ -427,7 +432,7 @@ test.each(templates.filter(name => name.endsWith('.tex')))('%s is for review if 
   expect(await print('submission: true\nfinal: true')).toBe(await print('submission: true'));
 });
 
-const missing = ['typst --version', 'pdftotext -v'].some(program => spawnSync(program, { shell: true }).status === 127);
+const missing = ['typst --version', 'pdftotext -v'].some(program => [1, 127].includes(spawnSync(program, { shell: true }).status));
 (missing ? test.skip : test).each(paperTemplates.typ)(
   '%s prints a paper for review, without the author if the review is blind',
   async name => {
@@ -437,7 +442,7 @@ const missing = ['typst --version', 'pdftotext -v'].some(program => spawnSync(pr
     await convert('typst', note, `-o "${pdf}" --pdf-engine=typst --template=../textemplate/${name}`);
     const text = await exec(`pdftotext "${pdf}" -`, { lineSeparator: '\n' });
     expect(text).toContain('Body of the paper.');
-    expect(text).toContain('bold text');
+    expect(text).toMatch(/bold\s+text/);
     const blind = paperOptions(path.parse(name).name, true).some(option => option.title === 'version');
     expect(text.includes('Quimbleton')).toBe(!blind);
   }
@@ -456,7 +461,7 @@ const missing = ['typst --version', 'pdftotext -v'].some(program => spawnSync(pr
   const csl = path.join(dir, 'my_style.csl');
   writeFileSync(csl, STYLE);
   writeFileSync(path.join(dir, 'refs.bib'), '@book{a, title={One Title}, author={Quimbleton, Zoe}, year={2020}}');
-  const args = `-M "csl=${csl}" -M "bibliography=${path.join(dir, 'refs.bib')}" --pdf-engine-opt=--root=/`;
+  const args = `-M "csl=${typstPath(csl)}" -M "bibliography=${typstPath(path.join(dir, 'refs.bib'))}" --pdf-engine-opt=--root=/`;
   await convert('typst', 'See [@a].', `-o "${dir}/paper.pdf" --pdf-engine=typst --template=../textemplate/${name} ${args}`);
   expect(await exec(`pdftotext "${dir}/paper.pdf" -`, { lineSeparator: '\n' })).toContain('Style of the test');
 });
@@ -465,7 +470,7 @@ const missing = ['typst --version', 'pdftotext -v'].some(program => spawnSync(pr
   const dir = mkdtempSync(path.join(tmpdir(), 'paper-'));
   writeFileSync(path.join(dir, 'refs.YAML'), 'a:\n  type: book\n  title: One Title\n  author: Quimbleton, Zoe\n  date: 2020\n');
   const note = '| a |\n| - |\n| b |\n\n: T. {#tbl:a}\n\nSee \\ref{tbl:a} and @tbl:a.\n\nCited [@a].';
-  const args = `-M resolve-references=true -M "bibliography=${dir}/refs.YAML" --pdf-engine=typst --pdf-engine-opt=--root=/`;
+  const args = `-M resolve-references=true -M "bibliography=${typstPath(dir)}/refs.YAML" --pdf-engine=typst --pdf-engine-opt=--root=/`;
   await convert('typst', note, `-o "${dir}/paper.pdf" --template=../textemplate/${name} ${args}`);
   const text = (await exec(`pdftotext "${dir}/paper.pdf" -`, { lineSeparator: '\n' })).replace(/\s+/g, ' ');
   expect(text).toMatch(/See (1|I) and Table \1\./i);

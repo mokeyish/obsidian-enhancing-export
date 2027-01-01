@@ -211,13 +211,16 @@ local written = {} -- The links in the notes, by the path that replaces them.
 -- pandoc writes the link itself as the caption of ![[file]].
 local function is_link(image, text) return text == image.src or (written[image.src] or {})[text] ~= nil end
 
+-- Write a file path as a link, because pandoc reads these characters there.
+local function encode(path) return (path:gsub('[%%#?]', function(c) return ('%%%02X'):format(c:byte()) end)) end
+
 -- Point a picture at the file that Obsidian shows, because another one can have the same name.
 local function locate(image, source)
   local name, page = image.src:match('^([^#]*)(.*)$')
   local links = embeds and embeds[source] or {}
   local path = links[name:gsub('\\$', '') .. ''] or links[decode(name)]
   if not path or path:match('%.md$') then return nil end
-  local src = path:gsub('[%%#?]', function(c) return ('%%%02X'):format(c:byte()) end) .. page
+  local src = encode(path) .. page
   written[src] = written[src] or {}
   written[src][image.src] = true
   image.src = src
@@ -778,11 +781,12 @@ local function embed_notes(blocks, open, source)
   })
 end
 
--- Download a logo with a web address. Without a picture there, go on without a logo.
+-- Download a logo with a web address, or copy one from another Windows drive. Without a picture there, go on without a logo.
 -- Only the plugin gives the logo as a string, and only for a template that shows one.
 local function Meta(meta)
   local url = meta['titlepage-logo']
-  if type(url) ~= 'string' or not url:match('^https?://') then return nil end
+  if type(url) ~= 'string' or not (url:match('^https?://') or url:match('^%a:/')) then return nil end
+  if url:match('^%a:/') then url = encode(url) end
   local ok, mime, contents = pcall(pandoc.mediabag.fetch, url)
   if ok and mime and (mime:match('^image/') or mime:match('^application/pdf')) then
     pandoc.mediabag.insert(url, mime, contents)

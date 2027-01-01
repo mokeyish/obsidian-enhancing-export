@@ -329,6 +329,14 @@ export const insideQuotes = (value: string, platform: string = process.platform)
 
 const withSlashes = (file: string): string => (process.platform === 'win32' ? file.replaceAll('\\', '/') : file);
 
+/** Write a path for Typst, which rejects a drive letter and a backslash. It looks on the drive of the note. */
+export const typstPath = (file: string, platform: string = process.platform): string =>
+  platform === 'win32' ? file.replaceAll('\\', '/').replace(/^[a-z]:/i, '') : file;
+
+/** Return whether a file is on the drive of a folder, because Typst reads no other drive. */
+export const onDrive = (file: string, dir: string, { parse, resolve }: Pick<typeof path, 'parse' | 'resolve'> = path): boolean =>
+  parse(resolve(dir, file)).root.toLowerCase() === parse(resolve(dir)).root.toLowerCase();
+
 /** Write a path for LaTeX, where # and % have a special meaning. */
 const latexPath = (file: string): string => file.replace(/[#%]/g, c => `\\csname ${c === '#' ? 'c_hash_str' : '@percentchar'}\\endcsname `);
 
@@ -371,6 +379,7 @@ export const lacksBibliography = (values: Values, { note, otherArguments }: Pape
 export function paperArguments(name: string | null, values: Values, context: PaperContext): string {
   const { note, typst, otherArguments, dirs } = context;
   const typed = (pattern: RegExp) => pattern.test(otherArguments);
+  const noteDir = dirs[dirs.length - 1] ?? '';
   const args: string[] = [];
   for (const option of [...paperOptions(name, typst), ...COMMON_OPTIONS]) {
     for (const key of optionKeys(option)) {
@@ -385,30 +394,42 @@ export function paperArguments(name: string | null, values: Values, context: Pap
       }
       if ('extensions' in option) {
         value = logo ?? ((value && findFile(value, dirs)) || value);
-        value = withSlashes(value);
       }
       if (['bibliography', 'csl'].includes(key) && value) {
-        args.push(`--${key}=${quote(value)}`);
+        args.push(`--${key}=${quote(withSlashes(value))}`);
       } else if ('extensions' in option && value && !typst) {
-        args.push(`-V ${quote(`${key}=${latexPath(value)}`)}`); // -M would escape the path as text.
+        args.push(`-V ${quote(`${key}=${latexPath(withSlashes(value))}`)}`); // -M would escape the path as text.
       } else {
         const empty = 'key' in option && !('extensions' in option) ? '' : 'false';
-        args.push(`-M ${quote(`${key}=${value || empty}`)}`);
+        // lua/obsidian.lua copies a logo from another drive.
+        const file = onDrive(value, noteDir) ? typstPath(value) : withSlashes(value);
+        args.push(`-M ${quote(`${key}=${('extensions' in option ? file : value) || empty}`)}`);
       }
     }
   }
   const sources = [values.bibliography].flat().map(text).filter(Boolean);
-  const fromNote = ['bibliography', 'csl'].every(key => text(values[key]) === text(note[key]));
+  const unchanged = (key: string) => text(values[key]) === text(note[key]);
+  const fromNote = unchanged('bibliography') && unchanged('csl');
   // Typst itself makes the citations if the note sets a bibliography that it can read.
-  const byTypst = typst && fromNote && !hasReferences(note) && sources.every(f => /\.(bib|ya?ml)$/i.test(f));
+  const byTypst =
+    typst &&
+    fromNote &&
+    !hasReferences(note) &&
+    sources.every(f => /\.(bib|ya?ml)$/i.test(f)) &&
+    [...sources, text(values.csl)].every(f => onDrive(f, noteDir));
   // It only looks next to the note.
-  const elsewhere = (file: string) => file && !findFile(file, dirs.slice(-1)) && findFile(file, dirs);
-  if (byTypst && sources.some(elsewhere)) {
-    args.push(...sources.map(f => `-M ${quote(`bibliography=${withSlashes(elsewhere(f) || f)}`)}`));
+  const elsewhere = (file: string) => file && !findFile(file, [noteDir]) && findFile(file, dirs);
+  // And pandoc reads a backslash in a property as an escape.
+  const readable = (file: string) => (byTypst ? typstPath(elsewhere(file) || file) : withSlashes(file));
+  // A typed argument replaces the property.
+  const rewritten = (key: string, files: string[]) =>
+    unchanged(key) && files.some(f => readable(f) !== f) && !typed(new RegExp(`(--|-M ?"?|--metadata[= ]"?)${key}[=: ]`));
+  if (rewritten('bibliography', sources)) {
+    args.push(...sources.map(f => `-M ${quote(`bibliography=${readable(f)}`)}`));
   }
-  const style = byTypst && elsewhere(text(values.csl));
-  if (style) {
-    args.push(`-M ${quote(`csl=${withSlashes(style)}`)}`);
+  const style = text(values.csl);
+  if (rewritten('csl', [style])) {
+    args.push(`-M ${quote(`csl=${readable(style)}`)}`);
   }
   // Without a template, a bibliography in the note had no effect before.
   const ignored = !name && fromNote && sources.some(f => !findFile(f, dirs));

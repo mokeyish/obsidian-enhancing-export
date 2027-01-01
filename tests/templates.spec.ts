@@ -37,8 +37,8 @@ test('a user template is listed, and replaces the included one with the same nam
   fs.writeFileSync(`${userDir}/neurips.typ`, '');
   fs.writeFileSync(`${userDir}/thesis.typ`, '');
   const { options } = menu('PDF (Typst)');
-  expect(options.filter(o => o.name === 'NeurIPS 2026').map(o => o.value)).toEqual([`${userDir}/neurips.typ`]);
-  expect(options.find(o => o.name === 'thesis').value).toBe(`${userDir}/thesis.typ`);
+  expect(options.filter(o => o.name === 'NeurIPS 2026').map(o => o.value)).toEqual([path.join(userDir, 'neurips.typ')]);
+  expect(options.find(o => o.name === 'thesis').value).toBe(path.join(userDir, 'thesis.typ'));
 });
 
 test('the last template is preset, but not a deleted one', () => {
@@ -58,7 +58,7 @@ test.each([
   expect(preset(`${userDir}/${file}`)).toBe(file);
   expect(preset(`C:\\pandoc\\templates\\${file}`)).toBe(file); // settings synced from another computer
   fs.writeFileSync(`${userDir}/${file}`, '');
-  expect(preset(file)).toBe(`${userDir}/${file}`);
+  expect(preset(file)).toBe(path.join(userDir, file));
 });
 
 test('only the LaTeX menu offers "None", because the Typst template of pandoc 3.7 fails with Typst 0.15', () => {
