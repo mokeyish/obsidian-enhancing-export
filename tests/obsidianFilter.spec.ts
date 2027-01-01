@@ -1,6 +1,7 @@
 import { createServer } from 'http';
 import { AddressInfo } from 'net';
 import { exec } from './common';
+import { sourceFormat } from '../src/utils';
 
 const convert = (format: string) =>
   exec(`pandoc -s -L ../lua/obsidian.lua -f markdown+wikilinks_title_after_pipe -t ${format} --wrap=none ./markdowns/obsidian.md`, {
@@ -46,4 +47,24 @@ test('downloads a logo, and leaves it out when the address has no picture', asyn
   } finally {
     server.close();
   }
+});
+
+test('downloads no logo that only the note asks for, because the template can have no place for it', async () => {
+  const url = 'http://127.0.0.1:1/logo.png';
+  const note = `printf -- '---\\ntitlepage-logo: ${url}\\n---\\n\\nText.\\n'`;
+  const output = await exec(`${note} | pandoc -L ../lua/obsidian.lua -t json`, { lineSeparator: '\n' });
+  expect(output).toContain(url);
+});
+
+test('a comment at the start of a note is not a title', async () => {
+  const note = '%%secret%%\n\nText.\n';
+  const format = sourceFormat(note, false);
+  const output = await exec(
+    `printf '${note.replaceAll('%', '%%').replaceAll('\n', '\\n')}' | pandoc -s -f ${format} -L ../lua/obsidian.lua -t latex`,
+    {
+      lineSeparator: '\n',
+    }
+  );
+  expect(output).not.toContain('secret');
+  expect([sourceFormat('% Title', false), sourceFormat('', true)]).toEqual(['markdown+wikilinks_title_after_pipe', 'markdown']);
 });

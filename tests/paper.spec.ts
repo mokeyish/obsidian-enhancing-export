@@ -5,11 +5,16 @@ import {
   PAPERS,
   PaperContext,
   Values,
+  changedValues,
   chosenVersion,
+  hasCitations,
+  lacksBibliography,
+  insideQuotes,
   missingFiles,
   optionKeys,
   paperArguments,
   paperOptions,
+  pdfEngine,
   quote,
   rememberValues,
   selectedChoice,
@@ -86,6 +91,29 @@ test('a bibliography turns on citations, unless the user already does that', () 
   expect(paperArguments('icml', {}, context())).toBe('');
   expect(paperArguments('icml', values, context({ note: values }))).toBe('');
   expect(paperArguments('icml', values, context({ note: values, typst: false }))).toBe('--citeproc');
+});
+
+test.each([
+  ['Known [@smith2020].', true],
+  ['As @smith2020 and [see -@li; p. 3] say.', true],
+  ['---\nemail: "@me"\n---\nWrite `[@smith2024]` to cite.', false],
+  ['```\n[@code]\n```\n%% [@hidden] %%', false],
+  ['Mail me@example.com, see [[@smith2020]] and [@fig:one].', false],
+])('only a real citation asks for a bibliography: %s', (markdown, cites) => {
+  expect(hasCitations(markdown)).toBe(cites);
+});
+
+test('a bibliography can come from the dialog, the note or the arguments', () => {
+  expect(lacksBibliography({}, context())).toBe(true);
+  expect(lacksBibliography({ bibliography: 'refs.bib' }, context())).toBe(false);
+  expect(lacksBibliography({}, context({ note: { references: [{}] } }))).toBe(false);
+  expect(lacksBibliography({}, context({ otherArguments: '--bibliography=refs.bib' }))).toBe(false);
+});
+
+test('the last PDF engine in the arguments counts, and not its options', () => {
+  expect(pdfEngine('--pdf-engine=typst --pdf-engine-opt=--root=/')).toBe('typst');
+  expect(pdfEngine('--pdf-engine=pdflatex --pdf-engine "/my tex/xelatex"')).toBe('/my tex/xelatex');
+  expect(pdfEngine('--citeproc')).toBe('pdflatex');
 });
 
 test('chosen files are found in the vault', () => {
@@ -176,4 +204,37 @@ test('a logo in the note is found in any form, and a web address is left to the 
     expect(logo(form)).toEqual(['-M "titlepage-logo=https://a.org/logo?b=1&c=2"', []]);
   }
   expect(logo('gone.png')).toEqual(['', ['gone.png']]);
+});
+
+test('"Export with Previous" repeats every change that the user made to the same note', () => {
+  const note = { book: false, lof: true, bibliography: 'a.bib' };
+  const values = { ...startValues('dissertation', note), book: true, bibliography: '' };
+  const saved = JSON.parse(JSON.stringify(changedValues(values, note)));
+  expect(saved).toEqual({ book: true, bibliography: '' });
+  const next = { ...startValues('dissertation', note, rememberValues('dissertation', values, note)), ...saved };
+  const tex = context({ note, typst: false });
+  expect(paperArguments('dissertation', next, tex)).toBe(paperArguments('dissertation', values, tex));
+});
+
+test('pandoc makes the citations if Typst cannot read the bibliography', () => {
+  const args = (bibliography: unknown) => paperArguments('acm', { bibliography }, context({ note: { bibliography } }));
+  expect(['refs.bib', 'refs.yml', ['a.bib', 'b.yaml']].map(args)).toEqual(['', '', '']);
+  expect(['refs.json', ['a.bib', 'b.json']].map(args)).toEqual(['--citeproc', '--citeproc']);
+});
+
+test('without a template, a bibliography that does not exist does not stop the export', () => {
+  const args = (bibliography: string) =>
+    paperArguments(null, { bibliography }, context({ note: { bibliography }, typst: false, dirs: [`${root}/src`] }));
+  expect(args('missing.bib')).toBe('');
+  expect(args('paper.ts')).toBe('--citeproc');
+});
+
+test('a cleared text does not print the word false', () => {
+  const note = { 'running-title': 'Short' };
+  expect(paperArguments('biorxiv', { 'running-title': '' }, context({ note }))).toBe('-M "running-title="');
+});
+
+(process.platform === 'win32' ? test.skip : test)('a template name with special characters reaches the command unchanged', () => {
+  const file = '/a/journal$draft`x`.typ';
+  expect(execSync(`printf %s "${insideQuotes(file)}"`).toString()).toBe(file);
 });

@@ -4,10 +4,11 @@ import * as os from 'os';
 import process from 'process';
 import path from 'path';
 import argsParser from 'yargs-parser';
-import { Variables, ExportSetting, extractDefaultExtension as extractExtension, createEnv } from './settings';
+import { Variables, ExportSetting, extractDefaultExtension as extractExtension, createEnv, templateKey } from './settings';
+import { insideQuotes } from './paper';
 import { MessageBox } from './ui/message_box';
 import { Notice, TFile } from 'obsidian';
-import { exec, renderTemplate, getPlatformValue, trimQuotes } from './utils';
+import { exec, renderTemplate, getPlatformValue, embeddedFiles, embedPaths, sourceFormat, OBSIDIAN_EXTENSIONS, trimQuotes } from './utils';
 import ProgressBar from './ui/components/ProgressBar';
 import type ExportPlugin from './main';
 import pandoc from './pandoc';
@@ -19,7 +20,7 @@ export async function exportToOo(
   candidateOutputFileName: string | undefined,
   setting: ExportSetting,
   showOverwriteConfirmation?: boolean,
-  options?: unknown,
+  options?: Record<string, unknown>,
   extraArguments?: string,
   onSuccess?: () => void,
   onFailure?: () => void,
@@ -30,6 +31,7 @@ export async function exportToOo(
     lang,
     manifest,
     app: {
+      vault,
       vault: { adapter, config: obsidianConfig },
       metadataCache,
     },
@@ -87,25 +89,15 @@ export async function exportToOo(
     console.error(e);
   }
 
-  let embedArray: unknown = null;
-  try {
-    embedArray = metadataCache.getCache(currentFile.path).embeds;
-  } catch (e) {
-    console.error(e);
-  }
-  let targetDirArray: string[] = [];
-  for (const embed of (embedArray || [])) {
-    const linkPath = embed.link;
-    const targetFile = metadataCache.getFirstLinkpathDest(linkPath, currentFile.path);
-    if (targetFile instanceof TFile) {
-      targetDirArray.push(path.join(vaultDir, path.dirname(targetFile.path)));
-    } else if (targetFile === null) {
-      console.warn(`Could not resolve embedded file: ${linkPath}`);
-    }
-  }
-  targetDirArray = [...new Set(targetDirArray)];
-  const embedDirs = targetDirArray.join(path.delimiter);
+  const embeds = embeddedFiles(currentFile, metadataCache);
+  const slashedVaultDir = process.platform === 'win32' ? vaultDir.replaceAll('\\', '/') : vaultDir;
+  const embedDirs = [...new Set([...embeds.keys()].slice(1).map(file => path.join(vaultDir, path.dirname(file.path))))].join(
+    path.delimiter
+  );
   const mediaDir = path.join(os.tmpdir(), `${manifest.id}-${Date.now()}`);
+
+  const key = templateKey(setting);
+  const template = options?.[key];
 
   const variables: Variables = {
     pluginDir,
@@ -126,8 +118,9 @@ export async function exportToOo(
     metadata: frontMatter,
     embedDirs,
     mediaDir,
-    options,
-    fromFormat: app.vault.config.useMarkdownLinks ? 'markdown' : 'markdown+wikilinks_title_after_pipe',
+    options: typeof template === 'string' ? { ...options, [key]: insideQuotes(template) } : options,
+    obsidianExtensions: OBSIDIAN_EXTENSIONS,
+    fromFormat: sourceFormat(await currentFile.vault.cachedRead(currentFile), app.vault.config.useMarkdownLinks),
   };
 
   const showCommandLineOutput = setting.type === 'custom' && setting.showCommandOutput;
@@ -177,6 +170,9 @@ export async function exportToOo(
   // process Environment variables..
   const env = (variables.env = createEnv(getPlatformValue(globalSetting.env) ?? {}, variables));
 
+  const names = vault.getFiles().map(file => file.name);
+  env.OBSIDIAN_EMBEDS = JSON.stringify(embedPaths(embeds, slashedVaultDir, names));
+
   let pandocPath = pandoc.normalizePath(getPlatformValue(globalSetting.pandocPath));
 
   if (process.platform === 'win32') {
@@ -206,14 +202,18 @@ export async function exportToOo(
       ? `${pandocPath} "\${currentPath}" ${setting.arguments ?? ''} ${setting.customArguments ?? ''} ${extraArguments ?? ''} \${options?.paperArguments ?? ''}`
       : setting.command;
 
-  const cmd = renderTemplate(cmdTpl, variables);
-  const args = argsParser(cmd.match(/(?:[^\s"]+|"[^"]*")+/g), {
-    alias: {
-      output: ['o'],
-    },
-  });
+  // lua/obsidian.lua numbers @fig:one, unless another filter does that.
+  const numbersReferences =
+    setting.type === 'pandoc' && cmdTpl.includes('/obsidian.lua') && !/crossref|(x|fig|table|eq|sec)nos/.test(cmdTpl);
+  let cmd = numbersReferences ? `${cmdTpl} -M resolve-references=true` : cmdTpl;
 
   try {
+    cmd = renderTemplate(cmd, variables);
+    const args = argsParser(cmd.match(/(?:[^\s"]+|"[^"]*")+/g), {
+      alias: {
+        output: ['o'],
+      },
+    });
     const actualOutputPath = path.normalize(trimQuotes(args.output));
 
     const actualOutputDir = path.dirname(actualOutputPath);
@@ -225,7 +225,7 @@ export async function exportToOo(
       cmd,
       options: { cwd: variables.currentDir, env },
     });
-    await exec(cmd, { cwd: variables.currentDir, env }, warning => new Notice(warning, 10000));
+    await (setting.type === 'pandoc' ? pandoc.exec : exec)(cmd, { cwd: variables.currentDir, env }, warning => new Notice(warning, 10000));
     progressBarHide?.();
 
     const next = async () => {

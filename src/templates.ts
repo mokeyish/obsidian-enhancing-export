@@ -29,6 +29,16 @@ export function listTemplates(includedDir: string, userDir: string, extensions: 
   return [...templates].map(([name, value]) => ({ name: PAPERS[name]?.title ?? name, value })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Return whether the shell can find a program. A path that depends on the shell or on the working folder counts as found. */
+export function isInstalled(program: string, env: Record<string, string>): boolean {
+  if (/[\\/]/.test(program) && !path.isAbsolute(program)) {
+    return true;
+  }
+  const dirs = path.isAbsolute(program) ? [''] : (env.PATH ?? '').split(path.delimiter);
+  const endings = process.platform === 'win32' ? ['', '.exe', '.cmd', '.bat'] : [''];
+  return dirs.some(dir => endings.some(ending => fs.existsSync(path.join(dir, program + ending))));
+}
+
 /** Return the files that LaTeX cannot find, or an empty list if kpsewhich gives no answer. */
 export function findMissingLatexFiles(files: string[], env: Record<string, string>): Promise<string[]> {
   return new Promise(resolve => {

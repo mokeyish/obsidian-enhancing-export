@@ -1,3 +1,7 @@
+import type { ExecOptions } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { exec } from './utils';
 import semver from 'semver/preload';
 
@@ -19,10 +23,70 @@ export async function getPandocVersion(path?: string, env?: Record<string, strin
   return semver.parse(version, true);
 }
 
+const latexFolders = new Map<string, string>(); // The folder with the page numbers of the last export, by command.
+
+/** Return whether pandoc runs LaTeX for a command, and the command does not choose the folder itself. */
+function runsLatex(cmd: string): boolean {
+  const engine = [...cmd.matchAll(/--pdf-engine[= ]("[^"]*"|\S+)/g)].pop()?.[1] ?? '';
+  return process.platform !== 'win32' && /(pdf|xe|lua)latex"?$/.test(engine) && !/-(output-directory|outdir)/.test(cmd);
+}
+
+/** Return whether LaTeX used old page numbers. Pandoc itself runs LaTeX again only if a label changed. */
+function isOutdated(before: string, after: string): boolean {
+  const old = new Set(before.split('\n'));
+  return before !== after && !after.split('\n').some(line => /^\\(newlabel|bibcite)/.test(line) && !old.has(line));
+}
+
+/** Run pandoc. Keep the page numbers that LaTeX writes, because the next export then needs one LaTeX run instead of two. */
+export async function execPandoc(cmd: string, options?: ExecOptions, onWarning?: (warning: string) => void): Promise<void> {
+  if (!runsLatex(cmd)) {
+    await exec(cmd, options, onWarning);
+    return;
+  }
+  const kept = latexFolders.get(cmd);
+  latexFolders.delete(cmd); // A second export at the same time gets its own folder.
+  const dir = kept ?? fs.mkdtempSync(path.join(os.tmpdir(), 'obsidian-enhancing-export-latex-'));
+  const aux = path.join(dir, 'input.aux');
+  const read = () => (fs.existsSync(aux) ? fs.readFileSync(aux, 'utf8') : '');
+  let warning = '';
+  const run = async () => {
+    await exec(`${cmd} "--pdf-engine-opt=-output-directory=${dir}"`, options, w => (warning = w));
+    fs.rmSync(path.join(dir, 'input.pdf'), { force: true }); // Pandoc would return it for a note without pages.
+  };
+  try {
+    const before = read();
+    await run();
+    if (before && isOutdated(before, read())) {
+      await run();
+    }
+  } catch (error) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (kept) {
+      return execPandoc(cmd, options, onWarning); // The kept files can be the cause, so start without them.
+    }
+    throw error;
+  }
+  if (latexFolders.has(cmd)) {
+    fs.rmSync(dir, { recursive: true, force: true }); // From an export at the same time.
+  } else {
+    latexFolders.set(cmd, dir);
+  }
+  if (warning) {
+    onWarning?.(warning);
+  }
+}
+
+/** Delete the kept folders, because they hold text of the notes. */
+export function deleteLatexFolders(): void {
+  latexFolders.forEach(dir => fs.rmSync(dir, { recursive: true, force: true }));
+  latexFolders.clear();
+}
+
 export const PANDOC_REQUIRED_VERSION = '3.1.7';
 
 export default {
   normalizePath: normalizePandocPath,
   getVersion: getPandocVersion,
+  exec: execPandoc,
   requiredVersion: PANDOC_REQUIRED_VERSION,
 };

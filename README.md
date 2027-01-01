@@ -41,8 +41,10 @@ Choose the format `PDF` and then a template in the export dialog. `Made with` ch
 
 - The dialog shows the options of the template, for example the version for review without authors.
 - The options start from the properties of the note. A change in the dialog applies to the export and never edits the note.
-- The plugin remembers the template and the options, also for `Export with Previous`. The version always starts from the note.
+- The plugin remembers the template and the options, also for `Export with Previous`. The version starts from the note, or from `For review` if the last export of this note was for review.
 - The logo of a dissertation can be a picture, a PDF or a web address. Write `titlepage-logo: logo.png`, `"[[logo.png]]"` or `https://...` in the note, or choose it in the dialog.
+- Write `![[figure.png|Caption|300]] ^fig-one` for a figure that is 300 pixels wide, and `[[#^fig-one]]` for its number. This also works after the caption of a table. For an equation, write the `^name` on its own line, after an empty line.
+- Callouts, `==highlights==` and embedded notes print as Obsidian shows them.
 - `%%comments%%` stay out of the PDF, and links such as `[[#Methods]]` go to the heading.
 - ICML, ICLR, bioRxiv and eLife need more files for LaTeX. The dialog shows their names.
 

@@ -7,8 +7,40 @@
   display: none;
 }
 
+.progress-bar.ex-progress {
+  position: fixed;
+  bottom: var(--size-4-12);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(400px, 90vw);
+  padding: var(--size-4-4);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-s);
+  z-index: var(--layer-notice);
+}
+
+.ex-progress .progress-bar-message {
+  margin-bottom: var(--size-4-2);
+  overflow-wrap: anywhere;
+}
+
+.ex-progress .progress-bar-indicator {
+  width: 100%;
+  margin: 0;
+}
+
 .ex-export-dialog .modal {
   width: min(700px, 95vw);
+}
+
+.ex-export-dialog .setting-item {
+  flex-wrap: wrap;
+}
+
+.ex-export-dialog .setting-item-info {
+  flex: 1 1 140px;
 }
 
 .ex-export-dialog .setting-item-heading {

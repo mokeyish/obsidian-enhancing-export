@@ -3,7 +3,9 @@ import os from 'os';
 import path from 'path';
 import { finalizeOptionsMeta } from '../src/settings';
 import export_templates from '../src/export_templates';
-import { renderTemplate } from '../src/utils';
+import { isInstalled } from '../src/templates';
+import { embeddedFiles, renderTemplate } from '../src/utils';
+import type { MetadataCache, TFile } from 'obsidian';
 import type { DropDownMeta } from '../src/ui/components/PropertyGrid';
 
 const pluginDir = path.join(module.path, '..');
@@ -64,10 +66,44 @@ test('only the LaTeX menu offers "None", because the Typst template of pandoc 3.
   expect(menu('PDF (Typst)').options.map(o => o.name)).not.toContain('None');
 });
 
+test('a program is found in PATH or by its full path, and a path for the shell is left alone', () => {
+  fs.writeFileSync(`${userDir}/typst`, '');
+  const env = { PATH: ['/nowhere', userDir].join(path.delimiter) };
+  expect(isInstalled('typst', env)).toBe(true);
+  expect(isInstalled('pdflatex', env)).toBe(false);
+  expect(isInstalled(`${userDir}/typst`, { PATH: '' })).toBe(true);
+  expect(isInstalled(`${userDir}/pandoc`, env)).toBe(false);
+  expect(isInstalled('~/bin/pandoc', env)).toBe(true);
+});
+
+test('a file next to the note wins over one in the vault root, because the last resource path counts first', () => {
+  for (const name of ['PDF', 'PDF (Typst)', 'Latex'] as const) {
+    const args = (export_templates[name] as { arguments: string }).arguments;
+    expect(args.indexOf('${vaultDir}')).toBeGreaterThan(0);
+    expect(args.indexOf('${vaultDir}')).toBeLessThan(args.indexOf('${currentDir}'));
+  }
+});
+
 test('the chosen Typst template reaches the command', () => {
   const setting = export_templates['PDF (Typst)'];
   const args = (typsttemplate: string) =>
     renderTemplate(setting.type === 'pandoc' && setting.arguments, { pluginDir: '/p', embedDirs: '', options: { typsttemplate } });
   expect(args('icml.typ')).toContain('--resource-path="/p/textemplate" --template="icml.typ"');
   expect(args(null)).not.toContain('--template');
+});
+
+test('finds the file that Obsidian shows for each embed, also inside an embedded note and in a circle', () => {
+  const file = (path: string) => ({ path }) as TFile;
+  const [paper, part, picture] = [file('Paper.md'), file('parts/Part.md'), file('figs/a.png')];
+  const embeds: Record<string, string[]> = { 'Paper.md': ['Part#Results', '#Self', 'missing.png'], 'parts/Part.md': ['a.png', 'Paper'] };
+  const files: Record<string, TFile> = { 'Paper': paper, 'Part': part, 'a.png': picture };
+  const cache = {
+    getFileCache: (f: TFile) => ({ embeds: (embeds[f.path] ?? []).map(link => ({ link })) }),
+    getFirstLinkpathDest: (link: string) => files[link] ?? null,
+  } as unknown as MetadataCache;
+  expect([...embeddedFiles(paper, cache)].map(([note, links]) => [note.path, Object.fromEntries(links)])).toEqual([
+    ['Paper.md', { 'Part': part, '': paper }],
+    ['parts/Part.md', { 'a.png': picture, 'Paper': paper }],
+    ['figs/a.png', {}],
+  ]);
 });

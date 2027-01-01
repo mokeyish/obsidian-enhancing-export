@@ -32,14 +32,14 @@ $$ y = \\frac{1}{N} \\sum_{i=1}^{N} x_i $$
 
 # Results
 
-Add a figure with \`![Describe the figure here.](figure.png)\`. The table gives the numbers.
+Add a figure with \`![[figure.png|Describe the figure here.|300]] ^fig-one\`, where 300 is the width, and write \`[[#^fig-one]]\` for its number. [[#^tab-scores]] gives the scores.
 
 | Method   | Score |
 | -------- | ----: |
 | Baseline |  0.91 |
 | Ours     |  0.93 |
 
-: Describe the table here.
+: Describe the table here. ^tab-scores
 
 # Discussion
 

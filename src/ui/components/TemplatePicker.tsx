@@ -41,10 +41,19 @@ export default (props: {
     props.selected === props.lastUsed ? props.lang.usedLastTime : undefined
   ].filter(o => o).join(' · ');
 
+  let changeButton: HTMLButtonElement;
   const choose = (id: string | null) => {
     setOpen(false);
     setQuery('');
+    changeButton?.focus(); // Chromium drops the focus with the gallery.
     props.onChange(id);
+  };
+  /** Choose the first match with Enter, but not while an input method uses Enter to end a word. */
+  const onEnter = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.isComposing && query().trim() && groups().length > 0) {
+      e.preventDefault();
+      choose(groups()[0].templates[0].id);
+    }
   };
 
   return <Show when={open()} fallback={
@@ -53,7 +62,7 @@ export default (props: {
       <div>
         <div class="ex-template-name">{current()?.name}</div>
         <div class="setting-item-description">{info()}</div>
-        <button onClick={() => setOpen(true)}>{props.lang.changeTemplate}</button>
+        <button ref={changeButton} onClick={() => setOpen(true)}>{props.lang.changeTemplate}</button>
       </div>
     </div>
   }>
@@ -65,6 +74,7 @@ export default (props: {
           placeholder={props.lang.searchTemplates}
           aria-label={props.lang.searchTemplates}
           onInput={e => setQuery(e.target.value)}
+          onKeyDown={onEnter}
         />
         <Segmented
           options={COLUMNS.map(c => ({ name: props.lang[c] }))}

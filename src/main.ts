@@ -16,6 +16,7 @@ import { getUserTemplateDir, templateName } from './templates';
 import { PaperContext, paperArguments, startValues } from './paper';
 import { exportToOo } from './exporto0o';
 import { getPlatformValue, PlatformKey } from './utils';
+import { deleteLatexFolders } from './pandoc';
 import lang, { Lang } from './lang';
 import path from 'path';
 import resources from './resources';
@@ -33,6 +34,8 @@ export default class UniversalExportPlugin extends Plugin {
 
   async onload() {
     await this.releaseResources();
+    this.register(deleteLatexFolders);
+    this.registerEvent(this.app.workspace.on('quit', deleteLatexFolders));
 
     await this.loadSettings();
     const { lang } = this;
@@ -67,10 +70,15 @@ export default class UniversalExportPlugin extends Plugin {
               if (key) {
                 const name = templateName(options[key] as string);
                 const context = this.getPaperContext(setting, file);
-                const values = { ...startValues(name, context.note, this.settings.paperOptions), ...this.settings.lastVersion };
+                const { paperOptions, lastVersion, lastChanges } = this.settings;
+                const changes = lastChanges?.file === file.path ? lastChanges.values : {};
+                const values = { ...startValues(name, context.note, paperOptions), ...lastVersion, ...changes };
                 options.paperArguments = paperArguments(name, values, context);
               }
-              await exportToOo(this, file, getPlatformValue(this.settings.lastExportDirectory), undefined, setting, undefined, options);
+              const { defaultExportDirectoryMode: mode, lastExportDirectory } = this.settings;
+              const noteDir = path.join(this.app.vault.adapter.getBasePath(), path.dirname(file.path));
+              const dir = mode === 'Same' ? noteDir : getPlatformValue(lastExportDirectory);
+              await exportToOo(this, file, dir, undefined, setting, undefined, options);
               return;
             }
           }
@@ -129,7 +137,7 @@ export default class UniversalExportPlugin extends Plugin {
     }
     this.settings.lastExportType = this.settings.lastPdfType = setting.name;
     this.settings.lastExportOptions = { ...lastExportOptions, [setting.name]: { [templateKey(setting)]: find(setting) } };
-    this.settings.lastVersion = undefined;
+    this.settings.lastVersion = this.settings.lastChanges = undefined;
     await this.saveSettings();
   }
 

@@ -261,6 +261,14 @@ export function chosenVersion(name: string | null, values: Values, note: Values)
   return keys.some(k => values[k] !== note[k]) ? Object.fromEntries(keys.map(k => [k, values[k]])) : {};
 }
 
+/** Return the values that differ from those in the note, so that the next export of the same note can repeat them. */
+export const changedValues = (values: Values, note: Values): Values =>
+  Object.fromEntries(
+    Object.entries(values)
+      .filter(([key, value]) => key in note && text(value) !== text(note[key]))
+      .map(([key, value]) => [key, value ?? ''])
+  );
+
 const LOGO = 'titlepage-logo';
 export const isUrl = (value: string): boolean => /^https?:\/\//i.test(value);
 
@@ -288,6 +296,10 @@ export const quote = (value: string, platform: string = process.platform): strin
     ? `"${value.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, '$&$&')}"`.replace(/[()%!^"<>&|]/g, '^$&')
     : `"${value.replace(/[\\"$`]/g, '\\$&')}"`;
 
+/** Escape a value that stands between double quotes in a command. */
+export const insideQuotes = (value: string, platform: string = process.platform): string =>
+  platform === 'win32' ? value : quote(value, platform).slice(1, -1);
+
 /** Write a path for LaTeX, where # and % have a special meaning. */
 const latexPath = (file: string): string => file.replace(/[#%]/g, c => `\\csname ${c === '#' ? 'c_hash_str' : '@percentchar'}\\endcsname `);
 
@@ -301,6 +313,20 @@ export function missingFiles(name: string | null, values: Values, context: Paper
     .filter(k => text(values[k]) && (k === LOGO || text(values[k]) !== text(note[k])) && !found(k))
     .map(k => text(values[k]));
 }
+
+/** Return the program that makes the PDF, by the same rule as pandoc. */
+export const pdfEngine = (args: string): string =>
+  [...args.matchAll(/--pdf-engine[= ]("[^"]+"|\S+)/g)].pop()?.[1].replaceAll('"', '') ?? 'pdflatex';
+
+/** Return whether a note cites a source, apart from code, comments, links and references to figures. */
+export const hasCitations = (markdown: string): boolean =>
+  /(^|[\s[(;-])@(?!(fig|tbl|eq|sec|lst):)[\p{L}\p{N}_{]/mu.test(
+    markdown.replace(/^---\r?\n.*?\n---\r?\n|(`+|~~~+|%%).*?\1|\[\[.*?\]\]/gs, '')
+  );
+
+/** Return whether nothing gives pandoc the sources: no property, no choice in the dialog and no argument. */
+export const lacksBibliography = (values: Values, { note, otherArguments }: PaperContext): boolean =>
+  !text(values.bibliography) && !note.references && !/bibliography|--defaults|--metadata-file|(^|\s)-d\s/.test(otherArguments);
 
 /** Return the pandoc arguments for the values that differ from the note, so that an untouched dialog adds none. */
 export function paperArguments(name: string | null, values: Values, context: PaperContext): string {
@@ -327,13 +353,18 @@ export function paperArguments(name: string | null, values: Values, context: Pap
       } else if ('extensions' in option && value && !typst) {
         args.push(`-V ${quote(`${key}=${latexPath(value)}`)}`); // -M would escape the path as text.
       } else {
-        args.push(`-M ${quote(`${key}=${value || 'false'}`)}`);
+        const empty = 'key' in option && !('extensions' in option) ? '' : 'false';
+        args.push(`-M ${quote(`${key}=${value || empty}`)}`);
       }
     }
   }
-  // Typst itself makes the citations if the note sets the bibliography.
-  const byTypst = typst && text(values.bibliography) === text(note.bibliography);
-  if (text(values.bibliography) && !byTypst && !typed(/--(citeproc|natbib|biblatex)|pandoc-citeproc|(^|\s)-[spNi]*C[spNi]*(\s|$)/)) {
+  const sources = [values.bibliography].flat().map(text).filter(Boolean);
+  const fromNote = text(values.bibliography) === text(note.bibliography);
+  // Typst itself makes the citations if the note sets a bibliography that it can read.
+  const byTypst = typst && fromNote && sources.every(f => /\.(bib|ya?ml)$/i.test(f));
+  // Without a template, a bibliography in the note had no effect before.
+  const ignored = !name && fromNote && sources.some(f => !findFile(f, dirs));
+  if (sources.length > 0 && !byTypst && !ignored && !typed(/--(citeproc|natbib|biblatex)|pandoc-citeproc|(^|\s)-[spNi]*C[spNi]*(\s|$)/)) {
     args.push('--citeproc');
   }
   if (!typst && name === 'dissertation' && text(values.book) && !typed(/--top-level-division/)) {

@@ -65,7 +65,10 @@ export const ExtraButton = (props: { icon?: string, onClick?: () => void, toolti
     class="setting-editor-extra-setting-button"
     classList={{ 'clickable-icon': props.icon && !!props.onClick }}
     aria-label={props.tooltip}
+    role="button"
+    tabindex={0}
     onClick={props.onClick}
+    onKeyDown={e => ['Enter', ' '].includes(e.key) && props.onClick?.()}
   />;
 };
 
