@@ -71,7 +71,9 @@ export const ExtraButton = (props: { icon?: string, onClick?: () => void, toolti
     onKeyDown={e => {
       if (['Enter', ' '].includes(e.key)) {
         e.preventDefault(); // Space also scrolls the page.
-        props.onClick?.();
+        if (!e.repeat) {
+          props.onClick?.();
+        }
       }
     }}
   />;
