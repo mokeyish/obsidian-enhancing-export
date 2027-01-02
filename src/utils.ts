@@ -59,7 +59,10 @@ export function embeddedFiles(note: TFile, cache: MetadataCache): Map<TFile, Map
 
 /** Return the paths of the embedded files for lua/obsidian.lua: the notes, and the pictures whose name others have too. */
 export function embedPaths(embeds: Map<TFile, Map<string, TFile>>, vaultDir: string, names: string[]) {
-  const exact = ([, file]: [string, TFile]) => file.extension === 'md' || names.indexOf(file.name) !== names.lastIndexOf(file.name);
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  names.forEach(name => (seen.has(name) ? shared : seen).add(name));
+  const exact = ([, file]: [string, TFile]) => file.extension === 'md' || shared.has(file.name);
   const notes = [...embeds].map(([note, links]): [string, Record<string, string>] => [
     `${vaultDir}/${note.path}`,
     Object.fromEntries([...links].filter(exact).map(([link, file]) => [link, `${vaultDir}/${file.path}`])),

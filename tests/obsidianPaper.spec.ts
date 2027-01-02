@@ -473,11 +473,13 @@ const missing = ['typst --version', 'pdftotext -v'].some(program => [1, 127].inc
 (missing ? test.skip : test).each(paperTemplates.typ)('%s prints only the number for \\ref, and reads refs.YAML', async name => {
   const dir = mkdtempSync(path.join(tmpdir(), 'paper-'));
   writeFileSync(path.join(dir, 'refs.YAML'), 'a:\n  type: book\n  title: One Title\n  author: Quimbleton, Zoe\n  date: 2020\n');
-  const note = '| a |\n| - |\n| b |\n\n: T. {#tbl:a}\n\nSee \\ref{tbl:a} and @tbl:a.\n\nCited [@a].';
+  writeFileSync(path.join(dir, 'one.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><path d="M0 0h9v9z"/></svg>');
+  const note = `| a |\n| - |\n| b |\n\n: T. {#tbl:a}\n\n![F.](${typstPath(dir)}/one.svg){#fig:a}\n\nSee \\ref{tbl:a} and @tbl:a.\n\nLook at \\ref{fig:a} and @fig:a.\n\nCited [@a].`;
   const args = `-M resolve-references=true -M "bibliography=${typstPath(dir)}/refs.YAML" --pdf-engine=typst --pdf-engine-opt=--root=/`;
   await convert('typst', note, `-o "${dir}/paper.pdf" --template=../textemplate/${name} ${args}`);
   const text = (await exec(`pdftotext "${dir}/paper.pdf" -`, { lineSeparator: '\n' })).replace(/\s+/g, ' ');
   expect(text).toMatch(/See (1|I) and Table \1\./i);
+  expect(text).toMatch(/Look at 1 and Fig(ure|\.)? 1\./i);
   expect(text).not.toContain('a?');
 });
 

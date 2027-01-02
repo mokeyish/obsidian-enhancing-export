@@ -20,6 +20,7 @@ test.each(templates('.tex').filter(t => t !== 'dissertation.tex'))(
   async template => {
     const author = '\n  - name: Ada Zed\n    institution: Inst\n    corresponding: true\n';
     const body = (key: string) => write(template, `---\n${key}:${author}---\n\nText.\n`).then(o => o.replace(/^ *pdfauthor=.*$/m, ''));
+    expect(await body('author')).toContain('Inst');
     expect(await body('author')).toBe(await body('authors'));
   }
 );
