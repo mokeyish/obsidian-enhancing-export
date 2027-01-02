@@ -1,5 +1,5 @@
 import { exec } from './utils';
-import semver from 'semver/preload';
+import parse from 'semver/functions/parse';
 
 export const normalizePandocPath = (path?: string) => (path?.includes(' ') ? `"${path}"` : `${path ?? 'pandoc'}`);
 
@@ -16,7 +16,7 @@ export async function getPandocVersion(path?: string, env?: Record<string, strin
       dotCount -= 1;
     }
   }
-  return semver.parse(version, true);
+  return parse(version, true);
 }
 
 export const PANDOC_REQUIRED_VERSION = '3.1.7';
