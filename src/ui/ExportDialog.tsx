@@ -17,7 +17,7 @@ const Dialog = (props: { plugin: UniversalExportPlugin, currentFile: TFile, onCl
 
   const [hidden, setHidden] = createSignal(false);
   const [showOverwriteConfirmation, setShowOverwriteConfirmation] = createSignal(globalSetting.showOverwriteConfirmation);
-  const [exportType, setExportType] = createSignal(globalSetting.lastExportType ?? globalSetting.items.first()?.name);
+  const [exportType, setExportType] = createSignal((globalSetting.items.find(o => o.name === globalSetting.lastExportType) ?? globalSetting.items.first()).name);
   const [options, setOptions] = createSignal({});
   const [extraArguments, setExtraArguments] = createSignal('');
   const setting = createMemo(() => globalSetting.items.find(o => o.name === exportType()));
