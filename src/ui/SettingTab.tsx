@@ -350,7 +350,7 @@ export default class extends PluginSettingTab {
     const ownerDocument = this.containerEl.ownerDocument;
     // Solid delegates JSX events to the main document by default, while
     // Obsidian may render plugin settings in a separate window.
-    delegateEvents(['click', 'change'], ownerDocument);
+    delegateEvents(['click', 'change', 'keydown'], ownerDocument);
     this.#dispose = createRoot(dispose => {
       insert(this.containerEl, <SettingTab plugin={this.plugin} lang={this.lang} ownerDocument={ownerDocument} />);
       onCleanup(() => {

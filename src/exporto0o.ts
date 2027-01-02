@@ -1,12 +1,16 @@
 import * as ct from 'electron';
 import * as fs from 'fs';
+import * as os from 'os';
+import { randomUUID } from 'crypto';
 import process from 'process';
 import path from 'path';
 import argsParser from 'yargs-parser';
-import { Variables, ExportSetting, extractDefaultExtension as extractExtension, createEnv } from './settings';
+import { Variables, ExportSetting, extractDefaultExtension as extractExtension, createEnv, templateKey } from './settings';
+import { insideQuotes, onDrive, PAPERS, typstPath } from './paper';
+import { templateName } from './templates';
 import { MessageBox } from './ui/message_box';
 import { Notice, TFile } from 'obsidian';
-import { exec, renderTemplate, getPlatformValue, trimQuotes } from './utils';
+import { exec, renderTemplate, getPlatformValue, embeddedFiles, embedPaths, sourceFormat, OBSIDIAN_EXTENSIONS, trimQuotes } from './utils';
 import ProgressBar from './ui/components/ProgressBar';
 import type ExportPlugin from './main';
 import pandoc from './pandoc';
@@ -18,7 +22,7 @@ export async function exportToOo(
   candidateOutputFileName: string | undefined,
   setting: ExportSetting,
   showOverwriteConfirmation?: boolean,
-  options?: unknown,
+  options?: Record<string, unknown>,
   extraArguments?: string,
   onSuccess?: () => void,
   onFailure?: () => void,
@@ -29,6 +33,7 @@ export async function exportToOo(
     lang,
     manifest,
     app: {
+      vault,
       vault: { adapter, config: obsidianConfig },
       metadataCache,
     },
@@ -86,24 +91,15 @@ export async function exportToOo(
     console.error(e);
   }
 
-  let embedArray: unknown = null;
-  try {
-    embedArray = metadataCache.getCache(currentFile.path).embeds;
-  } catch (e) {
-    console.error(e);
-  }
-  let targetDirArray: string[] = [];
-  for (const embed of (embedArray || [])) {
-    const linkPath = embed.link;
-    const targetFile = metadataCache.getFirstLinkpathDest(linkPath, currentFile.path);
-    if (targetFile instanceof TFile) {
-      targetDirArray.push(path.join(vaultDir, path.dirname(targetFile.path)));
-    } else if (targetFile === null) {
-      console.warn(`Could not resolve embedded file: ${linkPath}`);
-    }
-  }
-  targetDirArray = [...new Set(targetDirArray)];
-  const embedDirs = targetDirArray.join(path.delimiter);
+  const embeds = embeddedFiles(currentFile, metadataCache);
+  const slashedVaultDir = process.platform === 'win32' ? vaultDir.replaceAll('\\', '/') : vaultDir;
+  const embedDirs = [...new Set([...embeds.keys()].slice(1).map(file => path.join(vaultDir, path.dirname(file.path))))].join(
+    path.delimiter
+  );
+  const mediaDir = path.join(onDrive(os.tmpdir(), vaultDir) ? os.tmpdir() : pluginDir, `${manifest.id}-${randomUUID()}`);
+
+  const key = templateKey(setting);
+  const template = options?.[key];
 
   const variables: Variables = {
     pluginDir,
@@ -123,8 +119,9 @@ export async function exportToOo(
     // now: new Date()
     metadata: frontMatter,
     embedDirs,
-    options,
-    fromFormat: app.vault.config.useMarkdownLinks ? 'markdown' : 'markdown+wikilinks_title_after_pipe',
+    mediaDir,
+    options: typeof template === 'string' ? { ...options, [key]: insideQuotes(template) } : options,
+    obsidianExtensions: OBSIDIAN_EXTENSIONS,
   };
 
   const showCommandLineOutput = setting.type === 'custom' && setting.showCommandOutput;
@@ -171,8 +168,19 @@ export async function exportToOo(
     progressBarHide = ProgressBar.show(lang.preparing(variables.outputFileFullName));
   }
 
+  let readError: unknown; // Reported below, like any other error of the export.
+  const note = await currentFile.vault.cachedRead(currentFile).catch(error => {
+    readError = error;
+    return '';
+  });
+  variables.fromFormat = sourceFormat(note, app.vault.config.useMarkdownLinks);
+
   // process Environment variables..
   const env = (variables.env = createEnv(getPlatformValue(globalSetting.env) ?? {}, variables));
+
+  const names = vault.getFiles().map(file => file.name);
+  env.OBSIDIAN_EMBEDS = path.join(mediaDir, 'embeds.json');
+  env.OBSIDIAN_PAPER = `${typeof template === 'string' && templateName(template) in PAPERS}`; // Only papers number their sections.
 
   let pandocPath = pandoc.normalizePath(getPlatformValue(globalSetting.pandocPath));
 
@@ -195,21 +203,30 @@ export async function exportToOo(
       const path = variables[pathKey] as string;
       variables[pathKey] = path.replaceAll('\\', '/');
     }
+    variables.mediaDir = typstPath(mediaDir);
   }
 
   const cmdTpl =
     setting.type === 'pandoc'
-      ? `${pandocPath} "\${currentPath}" ${setting.arguments ?? ''} ${setting.customArguments ?? ''} ${extraArguments ?? ''}`
+      ? `${pandocPath} "\${currentPath}" ${setting.arguments ?? ''} ${setting.customArguments ?? ''} ${extraArguments ?? ''} \${options?.paperArguments ?? ''}`
       : setting.command;
 
-  const cmd = renderTemplate(cmdTpl, variables);
-  const args = argsParser(cmd.match(/(?:[^\s"]+|"[^"]*")+/g), {
-    alias: {
-      output: ['o'],
-    },
-  });
+  // lua/obsidian.lua numbers @fig:one, unless another filter does that.
+  const numbersReferences =
+    setting.type === 'pandoc' && cmdTpl.includes('/obsidian.lua') && !/crossref|(x|fig|table|eq|sec)nos/.test(cmdTpl);
+  let cmd = numbersReferences ? `${cmdTpl} -M resolve-references=true` : cmdTpl;
 
   try {
+    if (readError) throw readError;
+    fs.mkdirSync(mediaDir, { mode: 0o700 }); // Other users of the computer must not read the note.
+    // A file, because Linux limits the size of an environment variable.
+    fs.writeFileSync(env.OBSIDIAN_EMBEDS, JSON.stringify(embedPaths(embeds, slashedVaultDir, names)));
+    cmd = renderTemplate(cmd, variables);
+    const args = argsParser(cmd.match(/(?:[^\s"]+|"[^"]*")+/g), {
+      alias: {
+        output: ['o'],
+      },
+    });
     const actualOutputPath = path.normalize(trimQuotes(args.output));
 
     const actualOutputDir = path.dirname(actualOutputPath);
@@ -221,7 +238,7 @@ export async function exportToOo(
       cmd,
       options: { cwd: variables.currentDir, env },
     });
-    await exec(cmd, { cwd: variables.currentDir, env });
+    await (setting.type === 'pandoc' ? pandoc.exec : exec)(cmd, { cwd: variables.currentDir, env }, warning => new Notice(warning, 10000));
     progressBarHide?.();
 
     const next = async () => {
@@ -253,5 +270,7 @@ export async function exportToOo(
     progressBarHide?.();
     new MessageBox(app, lang.exportErrorOutputMessage(cmd, err)).open();
     onFailure && onFailure();
+  } finally {
+    fs.rmSync(mediaDir, { recursive: true, force: true });
   }
 }

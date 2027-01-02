@@ -33,6 +33,31 @@ Where `Markdown`,`Markdown (Hugo)`,`HTML` will export and its media resource tog
 
 2. Search `obsidian-enhancing-export` in the community plugins of obsidian, and install it.
 
+## PDF templates
+
+To start a new paper, run the command `Start a paper` and click a template. The plugin makes a note with the properties and sections to fill in.
+
+Choose the format `PDF` and then a template in the export dialog. `Made with` chooses the program that makes the PDF: [Typst](https://github.com/typst/typst#installation) or LaTeX. You must install that program.
+
+- The dialog shows the options of the template, for example the version for review without authors.
+- The options start from the properties of the note. A change in the dialog applies to the export and never edits the note.
+- The plugin remembers the template and the options, also for `Export with Previous`. The version starts from the note, or from the last export of the same note.
+- The logo of a dissertation can be a picture, a PDF or a web address. Write `titlepage-logo: logo.png`, `"[[logo.png]]"` or `https://...` in the note, or choose it in the dialog.
+- `Citation style` changes the look of the citations, for example to `[1]` for IEEE. Choose a `.csl` file, for example from [zotero.org/styles](https://www.zotero.org/styles), or write `csl: ieee.csl` in the note.
+- Write `![[figure.png|Caption|300]] ^fig-one` for a figure that is 300 pixels wide, and `[[#^fig-one]]` for its number. This also works after the caption of a table. For an equation, write the `^name` on its own line, after an empty line.
+- Callouts, `==highlights==` and embedded notes print as Obsidian shows them.
+- `%%comments%%` stay out of the PDF, and links such as `[[#Methods]]` go to the heading.
+- ICML, ICLR, bioRxiv and eLife need more files for LaTeX. The dialog shows their names.
+
+To add your own templates, put the `.tex`, `.latex` or `.typ` files in the template folder of `pandoc`:
+
+- macOS and Linux: `~/.local/share/pandoc/templates`
+- Windows: `%APPDATA%\pandoc\templates`
+
+A file there replaces the included template with the same name. The plugin never changes this folder.
+
+The included templates and their options are described in [obsidian-pandoc-templates](https://github.com/universvm/obsidian-pandoc-templates).
+
 ## Customize export commands
 
 You can customize your export command by yourself, click `add` in the plugin setting view and then choose template `custom` to add new custom configuration.
@@ -54,6 +79,7 @@ You can use `${variables}` in custom export command, their values are:
 | `${vaultDir}`             | The obsidian current vaultDir.                               |
 | `${attachmentFolderPath}` | The `attachmentFolderPath` of Obsidian.                      |
 | `${embedDirs}` 			| String containing directories of embedded files for use with --resource-path argument e.g. --resource-path=`${embedDirs}`    |
+| `${mediaDir}`             | Temporary folder for `--extract-media`. The plugin deletes it after the export. |
 | Others variables          | You can use `keyword: value` in [YAML Front Matter](https://jekyllrb.com/docs/front-matter/), then use `${metadata.keyword}` |
 
 ## Related resources

@@ -6,3 +6,162 @@
 *[hidden] {
   display: none;
 }
+
+.progress-bar.ex-progress {
+  position: fixed;
+  bottom: var(--size-4-12);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(400px, 90vw);
+  padding: var(--size-4-4);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-s);
+  z-index: var(--layer-notice);
+}
+
+.ex-progress .progress-bar-message {
+  margin-bottom: var(--size-4-2);
+  overflow-wrap: anywhere;
+}
+
+.ex-progress .progress-bar-indicator {
+  width: 100%;
+  margin: 0;
+}
+
+.ex-export-dialog .modal {
+  width: min(700px, 95vw);
+}
+
+.ex-export-dialog .setting-item {
+  flex-wrap: wrap;
+}
+
+.ex-export-dialog .setting-item-info {
+  flex: 1 1 140px;
+}
+
+.ex-export-dialog .setting-item-heading {
+  padding-inline: 0;
+}
+
+.ex-template {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-4);
+  padding: var(--size-4-3) 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.ex-template-name {
+  font-size: var(--font-ui-large);
+  font-weight: var(--font-semibold);
+}
+
+.ex-template button {
+  margin-top: var(--size-4-2);
+}
+
+.ex-preview {
+  width: 116px;
+  height: 150px;
+  object-fit: cover;
+  object-position: top;
+  background: white;
+  border: 1px solid var(--background-modifier-border);
+}
+
+.ex-gallery {
+  padding: var(--size-4-3) 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.ex-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  gap: var(--size-4-2);
+  padding: 2px;
+}
+
+.ex-gallery-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+}
+
+.ex-gallery-groups {
+  max-height: min(480px, 60vh); /* This shows the start of the second group. */
+  overflow: auto;
+  margin-top: var(--size-4-2);
+}
+
+.ex-gallery-title {
+  margin: var(--size-4-2) 0 var(--size-4-1);
+  font-weight: var(--font-semibold);
+}
+
+.ex-logo {
+  height: 32px;
+  max-width: 64px;
+  object-fit: contain;
+  background: white;
+}
+
+.ex-gallery-grid button {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  padding: var(--size-4-2);
+  gap: var(--size-4-1);
+  white-space: normal;
+}
+
+.ex-gallery-grid .ex-preview {
+  width: 100%;
+  height: 125px;
+}
+
+.ex-gallery-grid button[aria-pressed='true'] {
+  outline: 2px solid var(--interactive-accent);
+}
+
+.ex-segmented {
+  display: flex;
+}
+
+.ex-segmented button {
+  border-radius: 0;
+}
+
+.ex-segmented button:first-child {
+  border-radius: var(--button-radius) 0 0 var(--button-radius);
+}
+
+.ex-segmented button:last-child {
+  border-radius: 0 var(--button-radius) var(--button-radius) 0;
+}
+
+.ex-segmented button[aria-pressed='true'] {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.ex-warning {
+  margin: var(--size-4-2) 0;
+  padding: var(--size-4-2) var(--size-4-3);
+  border: 1px solid var(--text-warning);
+  border-radius: var(--radius-s);
+}
+
+.ex-more {
+  padding: var(--size-4-3) 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.ex-path {
+  flex: 1;
+  overflow-wrap: anywhere;
+}

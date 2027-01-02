@@ -46,7 +46,6 @@
 \PassOptionsToPackage{dvipsnames,svgnames,x11names,table}{xcolor}
 $if(CJKmainfont)$
 \PassOptionsToPackage{space}{xeCJK}
-\usepackage{datetime}
 
 $endif$
 %
@@ -59,77 +58,21 @@ $if(papersize)$
 $else$
   paper=a4,
 $endif$
-$if(beamer)$
-  ignorenonframetext,
-$if(handout)$
-  handout,
-$endif$
-$if(aspectratio)$
-  aspectratio=$aspectratio$,
-$endif$
-$endif$
 $for(classoption)$
   $classoption$$sep$,
 $endfor$
   ,captions=tableheading
-]{$if(beamer)$$documentclass$$else$$if(book)$scrbook$else$scrartcl$endif$$endif$}
-$if(beamer)$
-$if(background-image)$
-\usebackgroundtemplate{%
-  \includegraphics[width=\paperwidth]{$background-image$}%
-}
-% In beamer background-image does not work well when other images are used, so this is the workaround
-\pgfdeclareimage[width=\paperwidth,height=\paperheight]{background}{$background-image$}
-\usebackgroundtemplate{\pgfuseimage{background}}
-$endif$
-\usepackage{pgfpages}
-\setbeamertemplate{caption}[numbered]
-\setbeamertemplate{caption label separator}{: }
-\setbeamercolor{caption name}{fg=normal text.fg}
-\beamertemplatenavigationsymbols$if(navigation)$$navigation$$else$empty$endif$
-$for(beameroption)$
-\setbeameroption{$beameroption$}
-$endfor$
-% Prevent slide breaks in the middle of a paragraph
-\widowpenalties 1 10000
-\raggedbottom
-$if(section-titles)$
-\setbeamertemplate{part page}{
-  \centering
-  \begin{beamercolorbox}[sep=16pt,center]{part title}
-    \usebeamerfont{part title}\insertpart\par
-  \end{beamercolorbox}
-}
-\setbeamertemplate{section page}{
-  \centering
-  \begin{beamercolorbox}[sep=12pt,center]{part title}
-    \usebeamerfont{section title}\insertsection\par
-  \end{beamercolorbox}
-}
-\setbeamertemplate{subsection page}{
-  \centering
-  \begin{beamercolorbox}[sep=8pt,center]{part title}
-    \usebeamerfont{subsection title}\insertsubsection\par
-  \end{beamercolorbox}
-}
-\AtBeginPart{
-  \frame{\partpage}
-}
-\AtBeginSection{
-  \ifbibliography
-  \else
-    \frame{\sectionpage}
-  \fi
-}
-\AtBeginSubsection{
-  \frame{\subsectionpage}
-}
-$endif$
-$endif$
+]{$if(book)$scrbook$elseif(has-chapters)$scrbook$else$scrartcl$endif$}
+% Author names, from "author" or from the "authors" list used by the paper templates
+\newcommand{\authornames}{$if(author)$$for(author)$$if(author.name)$$author.name$$else$$author$$endif$$sep$, $endfor$$else$$for(authors)$$if(authors.name)$$authors.name$$else$$authors$$endif$$sep$, $endfor$$endif$}
+% The same without footnotes, for the footer, the declaration and the PDF properties
+\DeclareRobustCommand{\plainauthornames}{{\def\footnote##1{}\authornames}}
 $if(beamerarticle)$
 \usepackage{beamerarticle} % needs to be loaded first
 $endif$
 \usepackage{amsmath,amssymb}
+\usepackage{bm}
+\ifdefined\pdfsuppressptexinfo\pdfsuppressptexinfo=-1 \fi % A picture can hold the name of its author.
 $if(linestretch)$
 \usepackage{setspace}
 $else$
@@ -162,26 +105,6 @@ $-- Set default font before Beamer theme so the theme can override it
 \usepackage{lmodern}
 $endif$
 $-- Set Beamer theme before user font settings so they can override theme
-$if(beamer)$
-$if(theme)$
-\usetheme[$for(themeoptions)$$themeoptions$$sep$,$endfor$]{$theme$}
-$endif$
-$if(colortheme)$
-\usecolortheme{$colortheme$}
-$endif$
-$if(fonttheme)$
-\usefonttheme{$fonttheme$}
-$endif$
-$if(mainfont)$
-\usefonttheme{serif} % use mainfont rather than sansfont for slide text
-$endif$
-$if(innertheme)$
-\useinnertheme{$innertheme$}
-$endif$
-$if(outertheme)$
-\useoutertheme{$outertheme$}
-$endif$
-$endif$
 $-- User font settings (must come after default font and Beamer theme)
 $if(fontfamily)$
 \usepackage[$for(fontfamilyoptions)$$fontfamilyoptions$$sep$,$endfor$]{$fontfamily$}
@@ -262,11 +185,6 @@ $endif$
 }{}
 $if(indent)$
 $else$
-
-\usepackage{pgfpages} 
-\usepackage[export]{adjustbox}
-\usepackage{graphicx}
-\usepackage{ragged2e}
 \makeatletter
 \@ifundefined{KOMAClassName}{% if non-KOMA class
   \IfFileExists{parskip.sty}{%
@@ -295,23 +213,9 @@ $if(footnotes-pretty)$
 \setlength{\footskip}{0.9cm} % set space between footnote and page bottom
 $endif$
 $if(geometry)$
-$if(beamer)$
-\geometry{$for(geometry)$$geometry$$sep$,$endfor$}
-$else$
 \usepackage[$for(geometry)$$geometry$$sep$,$endfor$]{geometry}
-$endif$
-$else$
-$if(beamer)$
 $else$
 \usepackage[margin=2.5cm,includehead=true,includefoot=true,centering,$for(geometry)$$geometry$$sep$,$endfor$]{geometry}
-$endif$
-$endif$
-$if(titlepage-logo)$
-\usepackage[export]{adjustbox}
-\usepackage{graphicx}
-$endif$
-$if(beamer)$
-\newif\ifbibliography
 $endif$
 $if(listings)$
 \usepackage{listings}
@@ -340,34 +244,63 @@ $highlighting-macros$
 \usepackage{fvextra}
 \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,fontsize=$if(code-block-font-size)$$code-block-font-size$$else$\small$endif$,commandchars=\\\{\}}
 
+$else$
+\usepackage{fvextra}
 $endif$
+% Break long lines in code blocks without a language too
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines,fontsize=$if(code-block-font-size)$$code-block-font-size$$else$\small$endif$}
 $if(tables)$
 \usepackage{longtable,booktabs,array}
 $if(multirow)$
 \usepackage{multirow}
 $endif$
 \usepackage{calc} % for calculating minipage widths
-$if(beamer)$
-\usepackage{caption}
-% Make caption package work with longtable
-\makeatletter
-\def\fnum@table{\tablename~\thetable}
-\makeatother
-$else$
 % Correct order of tables after \paragraph or \subparagraph
 \usepackage{etoolbox}
 \makeatletter
 \patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+% longtable forgets a figure at the top of its page, so the page would run off the paper.
+\ExplSyntaxOn % as in longtable.sty
+\patchcmd\LT@start{\global\@colroom\@colht}{}{}{}
+\ExplSyntaxOff
+\patchcmd\LT@output{\global\vsize\@colroom\copy}{\global\@colroom\@colht\global\advance\@colroom-\ht\LT@foot\global\vsize\@colroom\copy}{}{}
+\patchcmd\LT@output{\global\vsize\@colroom\setbox}{\global\@colroom\@colht\global\advance\@colroom-\ht\LT@foot\global\vsize\@colroom\setbox}{}{}
 \makeatother
 % Allow footnotes in longtable head/foot
 \IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}
 \makesavenoteenv{longtable}
-$endif$
+% Do not number tables without a caption. pandoc 3.8+ asks for this itself,
+% through the counter "none".
+\newcounter{none}
+\makeatletter
+\let\numbered@longtable\longtable
+\let\endnumbered@longtable\endlongtable
+\RenewDocumentEnvironment{longtable}{O{} m}
+  {\def\start@longtable{\numbered@longtable[#1]{#2}}%
+   \@ifnextchar\caption{\start@longtable}{\def\LTcaptype{none}\start@longtable}}
+  {\endnumbered@longtable}
+\makeatother
 $endif$
 % add backlinks to footnote references, cf. https://tex.stackexchange.com/questions/302266/make-footnote-clickable-both-ways
 $if(footnotes-disable-backlinks)$
 $else$
 \usepackage{footnotebackref}
+$endif$
+$if(deferred-notes)$
+% Footnotes that pandoc moves out of tables and captions (pandoc 3.14+).
+\makeatletter
+\protected\def\pandocfootnotemark#1{\footnotemark{}%
+  \expandafter\xdef\csname pandoc@fn@#1\endcsname{%
+    \noexpand\pandoc@fnrestore
+    {\unexpanded\expandafter{\@thefnmark}}%
+    {\ifdefined\Hy@footnote@currentHref
+       \unexpanded\expandafter{\Hy@footnote@currentHref}\fi}}}
+\def\pandoc@fnrestore#1#2{%
+  \gdef\@thefnmark{#1}%
+  \ifdefined\Hy@footnote@currentHref\gdef\Hy@footnote@currentHref{#2}\fi}
+\newcommand\pandocfootnotetext[1]{%
+  \csname pandoc@fn@#1\endcsname\@footnotetext}
+\makeatother
 $endif$
 $if(graphics)$
 \usepackage{graphicx}
@@ -419,8 +352,6 @@ $endif$
 $if(subfigure)$
 \usepackage{subcaption}
 $endif$
-$if(beamer)$
-$else$
 $if(block-headings)$
 % Make \paragraph and \subparagraph free-standing
 \ifx\paragraph\undefined\else
@@ -431,7 +362,6 @@ $if(block-headings)$
   \let\oldsubparagraph\subparagraph
   \renewcommand{\subparagraph}[1]{\oldsubparagraph{#1}\mbox{}}
 \fi
-$endif$
 $endif$
 $if(pagestyle)$
 \pagestyle{$pagestyle$}
@@ -470,6 +400,9 @@ $if(csl-refs)$
 \newcommand{\CSLLeftMargin}[1]{\parbox[t]{\csllabelwidth}{\strut#1\strut}}
 \newcommand{\CSLRightInline}[1]{\parbox[t]{\linewidth - \csllabelwidth}{\strut#1\strut}}
 \newcommand{\CSLIndent}[1]{\hspace{\cslhangindent}#1}
+$else$
+% A citation that nothing in the bibliography matches.
+\NewDocumentCommand\citeproc{mm}{#2}
 $endif$
 $if(lang)$
 \ifLuaTeX
@@ -524,9 +457,6 @@ $endif$
 $if(nocite-ids)$
 \nocite{$for(nocite-ids)$$it$$sep$, $endfor$}
 $endif$
-$if(csquotes)$
-\usepackage{csquotes}
-$endif$
 \IfFileExists{bookmark.sty}{\usepackage{bookmark}}{\usepackage{hyperref}}
 \IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
 \urlstyle{$if(urlstyle)$$urlstyle$$else$same$endif$}
@@ -537,13 +467,21 @@ $endif$
 $if(verbatim-in-note)$
 \VerbatimFootnotes % allow verbatim text in footnotes
 $endif$
+\pdfstringdefDisableCommands{\def\footnote#1{}}
 \hypersetup{
 $if(title-meta)$
   pdftitle={$title-meta$},
 $endif$
 $if(author-meta)$
   pdfauthor={$author-meta$},
+$elseif(authors)$
+  pdfauthor={\authornames},
 $endif$
+$for(author)$
+$if(author.name)$
+  pdfauthor={\authornames},
+$endif$
+$endfor$
 $if(lang)$
   pdflang={$lang$},
 $endif$
@@ -564,39 +502,16 @@ $else$
 $endif$
   breaklinks=true,
   pdfcreator={LaTeX via pandoc with the Eisvogel template}}
-$if(title)$
-\title{$if(title)$$title$$else$Set up Title in Frontmatter (see abstract)$endif$}
-$endif$
 $if(subtitle)$
-$if(beamer)$
-$else$
 \usepackage{etoolbox}
 \makeatletter
 \providecommand{\subtitle}[1]{% add subtitle to \maketitle
   \apptocmd{\@title}{\par {\large #1 \par}}{}{}
 }
 \makeatother
-$endif$
 \subtitle{$subtitle$}
 $endif$
-\author{$for(author)$$author$$sep$ \and $endfor$}
-$if(date)$
-  \date{$date$}
-$else$
-  \date{\today}
-$endif$
 
-$if(beamer)$
-$if(institute)$
-\institute{$for(institute)$$institute$$sep$ \and $endfor$}
-$endif$
-$if(titlegraphic)$
-\titlegraphic{\includegraphics{$titlegraphic$}}
-$endif$
-$if(logo)$
-\logo{\includegraphics{$logo$}}
-$endif$
-$endif$
 
 
 
@@ -619,10 +534,6 @@ $else$
 $if(titlepage-background)$
 \usepackage{tikz}
 $endif$
-$if(geometry)$
-$else$
-\usepackage[margin=2.5cm,includehead=true,includefoot=true,centering]{geometry}
-$endif$
 $endif$
 
 %
@@ -640,11 +551,8 @@ $endif$
 % captions
 %
 \definecolor{caption-color}{HTML}{777777}
-$if(beamer)$
-$else$
 \usepackage[font={stretch=1.2}, textfont={color=caption-color}, position=top, skip=4mm, labelfont=bf, singlelinecheck=false, justification=$if(caption-justification)$$caption-justification$$else$justified$endif$]{caption}
 \setcapindent{0em}
-$endif$
 
 %
 % blockquote
@@ -700,10 +608,7 @@ $endif$
 % heading color
 %
 \definecolor{heading-color}{RGB}{40,40,40}
-$if(beamer)$
-$else$
 \addtokomafont{section}{\color{heading-color}}
-$endif$
 % When using the classes report, scrreprt, book,
 % scrbook or memoir, uncomment the following line.
 %\addtokomafont{chapter}{\color{heading-color}}
@@ -711,13 +616,10 @@ $endif$
 %
 % variables for title, author and date
 %
-$if(beamer)$
-$else$
 \usepackage{titling}
 \title{$title$}
-\author{$for(author)$$author$$sep$, $endfor$}
+\author{\plainauthornames}
 \date{$date$}
-$endif$
 
 %
 % tables
@@ -733,7 +635,6 @@ $if(tables)$
 \renewcommand{\arraystretch}{1.3}     % spacing (padding)
 
 $if(table-use-row-colors)$
-% TODO: This doesn't work anymore. I don't know why.
 % Reset rownum counter so that each table
 % starts with the same row colors.
 % https://tex.stackexchange.com/questions/170637/restarting-rowcolors
@@ -745,7 +646,6 @@ $if(table-use-row-colors)$
 % \end{longtable}
 %
 % https://en.wikibooks.org/wiki/LaTeX/Tables#.40-expressions
-\usepackage{etoolbox}
 \AtBeginEnvironment{longtable}{\rowcolors{2}{}{table-row-color!100}}
 \preto{\toprule}{\hiderowcolors}{}{}
 \appto{\endhead}{\showrowcolors}{}{}
@@ -890,8 +790,6 @@ $endif$
 %
 % header and footer
 %
-$if(beamer)$
-$else$
 $if(disable-header-and-footer)$
 $else$
 \usepackage[headsepline,footsepline]{scrlayer-scrpage}
@@ -901,7 +799,7 @@ $else$
   \ihead*{$if(header-left)$$header-left$$else$$title$$endif$}
   \chead*{$if(header-center)$$header-center$$else$$endif$}
   \ohead*{$if(header-right)$$header-right$$else$$date$$endif$}
-  \ifoot*{$if(footer-left)$$footer-left$$else$$for(author)$$author$$sep$, $endfor$$endif$}
+  \ifoot*{$if(footer-left)$$footer-left$$else$\plainauthornames$endif$}
   \cfoot*{$if(footer-center)$$footer-center$$else$$endif$}
   \ofoot*{$if(footer-right)$$footer-right$$else$\thepage$endif$}
   \addtokomafont{pageheadfoot}{\upshape}
@@ -925,24 +823,25 @@ contents={%
 }
 $endif$
 $endif$
-$endif$
 
 %%
 %% end added
 %%
-\usepackage{pgfpages}
 \usepackage[export]{adjustbox}
 \usepackage{graphicx}
 \usepackage{ragged2e}
 
+
+% scrbook has no abstract environment
+\makeatletter
+\@ifundefined{abstract}{\newenvironment{abstract}{\small\quotation}{\endquotation}}{}
+\makeatother
 
 \begin{document}
 
 %%
 %% begin titlepage
 %%
-$if(beamer)$
-$else$
 $if(notitlepage)$
 $else$
 \begin{titlepage}
@@ -984,7 +883,7 @@ $if(titlepage-background)$
   {\Large \textsf{$subtitle$}}
   $endif$
   \vskip 2em
-  \noindent {\Large \textit{$for(author)$$author$$sep$, $endfor$} \vskip 0.6em \textsf{$date$}}
+  \noindent {\Large \textit{\authornames} \vskip 0.6em \textsf{$date$}}
   \vfill
 }
 $else$
@@ -1004,7 +903,7 @@ $else$
   {\Large \textsf{$subtitle$}}
   $endif$
   \vskip 2em
-  \noindent {\Large \textit{$for(author)$$author$$sep$, $endfor$}}
+  \noindent {\Large \textit{\authornames}}
   \vfill
   \end{center}
 }
@@ -1013,7 +912,12 @@ $endif$
 $if(titlepage-logo)$
 \noindent
 \begin{center}
-\includegraphics[width=$if(logo-width)$$logo-width$$else$35mm$endif$]{$titlepage-logo$}
+% The logo is a file name, or an embedded image such as ![[logo.png]]
+\newcommand{\logowidth}{$if(logo-width)$$logo-width$$else$35mm$endif$}
+\makeatletter
+\expanded{\noexpand\in@{\detokenize{\includegraphics}}{\detokenize{$titlepage-logo$}}}%
+\ifin@\resizebox{\logowidth}{!}{$titlepage-logo$}\else\includegraphics[width=\logowidth]{$titlepage-logo$}\fi
+\makeatother
 \end{center}
 $endif$
 $if(text1)$
@@ -1044,48 +948,26 @@ $endif$
 \restoregeometry
 \pagenumbering{arabic} 
 $endif$
-$endif$
 
 %%
 %% end titlepage
 %%
 
-$if(has-frontmatter)$
-\frontmatter
-\frame{\titlepage}
-% don't generate the default title
-% $else$
-% \maketitle
-\pagenumbering{Roman} % set the numbering style to lowercase letter
+\ifdefined\chapter\frontmatter\fi
+\pagenumbering{Roman} % set the numbering style to uppercase Roman
 
+$if(abstract)$
 \begin{center}
  {\LARGE \textbf{\textsf{Abstract}}}
 \end{center}
 
 \begin{abstract}
 \begin{justify}
-  $if(abstract)$
   $abstract$
-  $else$
-  Add your abstract at the beginning of your markdown file like this 
-  \begin{verbatim}
-  ---
-  title: "Your Title" 
-  abstract: "your abstract here"
-  author: Leonardo V. Castorina, Another 1, Another 2
-  titlepage-logo: /absolute/path/to/logo.pdf
-  acknowledgements: "I would like to thank my dog Data."
-  declaration: "I declare that this thesis was composed by myself."
-  ---
-  \end{verbatim}
-  This is called YAML frontmatter.  Make sure to set up a title! If you set your abstract correctly you should not see this message.
-
-  Optionally you can set up \texttt{titlepage-logo} for a logo in the cover page, \texttt{acknowledgements} section, and  \texttt{declaration} section.
-
-  $endif$
 \end{justify}
 \end{abstract}
-\pagebreak
+\newpage
+$endif$
 
 
 $if(acknowledgements)$
@@ -1098,7 +980,7 @@ $if(acknowledgements)$
 $acknowledgements$
 \end{justify}
 \end{abstract}
-\pagebreak
+\newpage
 
 $endif$
 
@@ -1110,16 +992,16 @@ $if(declaration)$
 \begin{abstract}
 \begin{justify}
   $declaration$ \par
-   \vspace{1in}\raggedleft({\em $author$\/})
+   \vspace{1in}\raggedleft({\em \plainauthornames\/})
 \end{justify}
 \end{abstract}
-\pagebreak
+\newpage
 
 
 
 $endif$
-\pagenumbering{arabic} % set the numbering style to lowercase letter
-\setcounter{page}{0} % Set the page counter to 3
+\pagenumbering{arabic} % set the numbering style to arabic
+\setcounter{page}{0} % the table of contents is page 0, so that the text starts on page 1
 
 
 $if(first-chapter)$
@@ -1133,28 +1015,17 @@ $include-before$
 $endfor$
 $if(no-toc)$
 $else$
-\renewcommand*\contentsname{$toc-title$}
-\renewcommand*\contentsname{Table of Contents}
+\renewcommand*\contentsname{$if(toc-title)$$toc-title$$else$Table of Contents$endif$}
 $endif$
-$if(beamer)$
-\begin{frame}[allowframebreaks]
-$if(toc-title)$
-  \frametitle{$toc-title$}
-$endif$
-  \tableofcontents[hideallsubsections]
-\end{frame}
-\newpage
-$else$
 {
 $if(colorlinks)$
 \hypersetup{linkcolor=$if(toccolor)$$toccolor$$else$$endif$}
 $endif$
 \setcounter{tocdepth}{$toc-depth$}
-\tableofcontents
+% pandoc always runs LaTeX 4 times if it sees a .toc file, so use another name for it.
+{\edef\jobname{\jobname-toc}\tableofcontents}
 \newpage
 }
-$endif$
-$endif$
 $if(lof)$
 \listoffigures
 $endif$
@@ -1164,14 +1035,10 @@ $endif$
 $if(linestretch)$
 \setstretch{$linestretch$}
 $endif$
-$if(has-frontmatter)$
-\mainmatter
-$endif$
+\ifdefined\chapter\mainmatter\fi
 $body$
 
-$if(has-frontmatter)$
-\backmatter
-$endif$
+\ifdefined\chapter\backmatter\fi
 $if(natbib)$
 $if(bibliography)$
 $if(biblio-title)$
@@ -1181,26 +1048,12 @@ $else$
 \renewcommand\refname{$biblio-title$}
 $endif$
 $endif$
-$if(beamer)$
-\begin{frame}[allowframebreaks]{$biblio-title$}
-  \bibliographytrue
-$endif$
   \bibliography{$for(bibliography)$$bibliography$$sep$,$endfor$}
-$if(beamer)$
-\end{frame}
-$endif$
 
 $endif$
 $endif$
 $if(biblatex)$
-$if(beamer)$
-\begin{frame}[allowframebreaks]{$biblio-title$}
-  \bibliographytrue
-  \printbibliography[heading=none]
-\end{frame}
-$else$
 \printbibliography$if(biblio-title)$[title=$biblio-title$]$endif$
-$endif$
 
 $endif$
 $for(include-after)$
