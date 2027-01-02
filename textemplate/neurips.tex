@@ -1,187 +1,742 @@
-% This template was tested with Pandoc 3.4 and pandoc-crossref v0.3.18.0. It should be backwards compatible with older version of pandoc..
+%% Pandoc template: NeurIPS 2026
+%% Style: neurips_2026.sty, unmodified, from neurips.cc
+%%
+%% Set one of these in the note's properties. The default is a preprint.
+%%   submission: true   anonymous version for review
+%%   final: true        camera-ready version
+%% Tested with pandoc 3.7.0.2, pandoc-crossref 0.3.18.0 and TeX Live 2026.
+
 \documentclass{article}
+$if(natbiboptions)$
+\PassOptionsToPackage{$natbiboptions$}{natbib}
+$endif$
+\usepackage[$if(submission)$main$elseif(final)$main,final$else$preprint$endif$]{neurips_2026}
 
-
-% if you need to pass options to natbib, use, e.g.:
-%     \PassOptionsToPackage{numbers, compress}{natbib}
-% before loading neurips_2023
-
-
-% ready for submission
-\usepackage[final,nonatbib]{neurips}
-
-
-% to compile a preprint version, e.g., for submission to arXiv, add add the
-% [preprint] option:
-%     \usepackage[preprint]{neurips_2023}
-
-
-% to compile a camera-ready version, add the [final] option, e.g.:
-%     \usepackage[final]{neurips_2023}
-
-
-% to avoid loading the natbib package, add option nonatbib:
-%    \usepackage[nonatbib]{neurips_2023}
-
-
-\usepackage[utf8]{inputenc} % allow utf-8 input
-\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
-\usepackage{hyperref}       % hyperlinks
-\usepackage{url}            % simple URL typesetting
-\usepackage{booktabs}       % professional-quality tables
-\usepackage{amsfonts}       % blackboard math symbols
-\usepackage{nicefrac}       % compact symbols for 1/2, etc.
-\usepackage{microtype}      % microtypography
-\usepackage{xcolor}         % colors
-\usepackage{graphicx}
-\usepackage{longtable} % Add support for Pandoc's longtable if needed
-\usepackage{array}     % For table alignment improvements
-\usepackage{amsmath}
+%% ---- pandoc support (identical in every paper template) ----------------------
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+\fi
 \usepackage{textcomp}
-\setlength{\LTcapwidth}{\textwidth} % To make captions fit within page width
+\makeatletter
+\@ifpackageloaded{amssymb}{}{\let\Bbbk\relax} % newtxmath also defines \Bbbk
+\makeatother
+\usepackage{amsmath,amssymb}
+\usepackage{bm}
+\ifdefined\pdfsuppressptexinfo\pdfsuppressptexinfo=-1 \fi % A picture can hold the name of its author.
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{etoolbox}
+\usepackage{calc}
+\usepackage{microtype}
+$if(lang)$
+\usepackage[$if(babel-lang)$$babel-lang$,$endif$shorthands=off]{babel}
+$endif$
+$if(csquotes)$
+\usepackage{csquotes}
+$endif$
+$if(strikeout)$
+\usepackage{soul}
+$endif$
+\setlength{\emergencystretch}{3em}
+\providecommand{\subparagraph}{\paragraph} % missing in IEEEtran conferences
+\makeatletter
+\@ifundefined{description}{% missing in the OUP class
+  \newenvironment{description}
+    {\begin{list}{}{\labelsep.5em\labelwidth0pt\itemindent-\leftmargin
+      \def\makelabel##1{\hspace\labelsep\normalfont\bfseries##1}}}
+    {\end{list}}}{}
+\makeatother
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
 
+% Code blocks: wrap long lines instead of running off the page.
+$if(listings)$
+\usepackage{listings}
+\newcommand{\passthrough}[1]{#1}
+\lstset{basicstyle=\footnotesize\ttfamily,breaklines=true}
+$endif$
+$if(highlighting-macros)$
+$highlighting-macros$
+$endif$
+\usepackage{fvextra}
+\fvset{breaklines=true,breakanywhere=true,fontsize=\footnotesize}
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{}
+
+% Images: shrink to the column when too large, never enlarge.
 \makeatletter
 \newsavebox\pandoc@box
-\newcommand*\pandocbounded[1]{% scales image to fit in text height/width
+\newcommand*\pandocbounded[1]{%
+  \ifvmode\noindent\fi % the indent would push a full-width image into the margin
   \sbox\pandoc@box{#1}%
   \Gscale@div\@tempa{\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
   \Gscale@div\@tempb{\linewidth}{\wd\pandoc@box}%
-  \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi% select the smaller of both
+  \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi
   \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
   \else\usebox{\pandoc@box}%
-  \fi%
+  \fi
 }
-\makeatother
-\makeatletter
-\def\maxwidth{\ifdim\Gin@nat@width>\linewidth\linewidth\else\Gin@nat@width\fi}
-\def\maxheight{\ifdim\Gin@nat@height>\textheight\textheight\else\Gin@nat@height\fi}
-\makeatother
-% Scale images if necessary, so that they will not overflow the page
-% margins by default, and it is still possible to overwrite the defaults
-% using explicit options in \includegraphics[width, height, ...]{}
-\setkeys{Gin}{width=\maxwidth,height=\maxheight,keepaspectratio}
-% Set default figure placement to htbp
-\makeatletter
 \def\fps@figure{htbp}
 \makeatother
+$if(svg)$
+\usepackage{svg}
+$endif$
+$if(deferred-notes)$
 
-$if(csl-refs)$
-% definitions for citeproc citations
-\NewDocumentCommand\citeproctext{}{}
-\NewDocumentCommand\citeproc{mm}{%
-\begingroup\def\citeproctext{#2}\cite{#1}\endgroup}
+% Footnotes that pandoc moves out of tables and captions (pandoc 3.14+).
 \makeatletter
-% allow citations to break across lines
-\let\@cite@ofmt\@firstofone
-% avoid brackets around text for \cite:
-\def\@biblabel#1{}
-\def\@cite#1#2{{#1\if@tempswa , #2\fi}}
+\protected\def\pandocfootnotemark#1{\footnotemark{}%
+  \expandafter\xdef\csname pandoc@fn@#1\endcsname{%
+    \noexpand\pandoc@fnrestore
+    {\unexpanded\expandafter{\@thefnmark}}%
+    {\ifdefined\Hy@footnote@currentHref
+       \unexpanded\expandafter{\Hy@footnote@currentHref}\fi}}}
+\def\pandoc@fnrestore#1#2{%
+  \gdef\@thefnmark{#1}%
+  \ifdefined\Hy@footnote@currentHref\gdef\Hy@footnote@currentHref{#2}\fi}
+\newcommand\pandocfootnotetext[1]{%
+  \csname pandoc@fn@#1\endcsname\@footnotetext}
 \makeatother
+$endif$
+$if(tables)$
+
+% Tables.
+\usepackage{longtable,booktabs,array}
+$if(multirow)$
+\usepackage{multirow}
+$endif$
+\makeatletter
+\@ifpackageloaded{footnote}{}{\usepackage{footnotehyper}}
+\makeatother
+\makesavenoteenv{longtable}
+\makeatletter
+\@ifundefined{c@none}{\newcounter{none}}{} % for unnumbered tables, pandoc 3.8+
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+% longtable forgets a figure at the top of its page, so the page would run off the paper.
+\ExplSyntaxOn % as in longtable.sty
+\patchcmd\LT@start{\global\@colroom\@colht}{}{}{}
+\ExplSyntaxOff
+\patchcmd\LT@output{\global\vsize\@colroom\copy}{\global\@colroom\@colht\global\advance\@colroom-\ht\LT@foot\global\vsize\@colroom\copy}{}{}
+\patchcmd\LT@output{\global\vsize\@colroom\setbox}{\global\@colroom\@colht\global\advance\@colroom-\ht\LT@foot\global\vsize\@colroom\setbox}{}{}
+\AtBeginDocument{\setlength{\LTcapwidth}{\linewidth}}
+% longtable cannot be used in two-column mode, so rebuild pandoc's tables there:
+% in the column if they fit, across both columns if not, and on a page of their
+% own if they are taller than a page.
+\let\pandoc@longtable\longtable
+\let\endpandoc@longtable\endlongtable
+\ExplSyntaxOn
+\tl_new:N \l__pandoc_caption_tl
+\tl_new:N \l__pandoc_head_tl
+\tl_new:N \l__pandoc_rows_tl
+\tl_new:N \l__pandoc_foot_tl
+\seq_new:N \l__pandoc_parts_seq
+\int_new:N \l__pandoc_columns_int
+\box_new:N \l__pandoc_table_box
+\tl_new:N \l__pandoc_spec_tl
+\tl_new:N \l__pandoc_share_tl
+\seq_new:N \l__pandoc_shares_seq
+\seq_new:N \l__pandoc_widths_seq
+\seq_new:N \l__pandoc_cells_seq
+\cs_generate_variant:Nn \regex_extract_all:nnN { nV }
+\dim_new:N \l__pandoc_total_dim
+\dim_new:N \l__pandoc_free_dim
+\dim_new:N \l__pandoc_word_dim
+\seq_new:N \l__pandoc_cell_widths_seq
+% Move everything before the marker #1 out of the rows and into #2.
+\cs_new_protected:Npn \__pandoc_split:nN #1#2
+  {
+    \tl_if_in:NnT \l__pandoc_rows_tl {#1}
+      {
+        \seq_set_split:NnV \l__pandoc_parts_seq {#1} \l__pandoc_rows_tl
+        \seq_pop_left:NN \l__pandoc_parts_seq #2
+        \tl_set:Ne \l__pandoc_rows_tl
+          { \seq_use:Nn \l__pandoc_parts_seq { \exp_not:n {#1} } }
+      }
+  }
+\cs_new_protected:Npn \__pandoc_parse:n #1
+  {
+    \tl_clear:N \l__pandoc_caption_tl
+    \tl_clear:N \l__pandoc_head_tl
+    \tl_clear:N \l__pandoc_foot_tl
+    \tl_set:Nn \l__pandoc_rows_tl {#1}
+    \tl_if_in:NnT \l__pandoc_rows_tl { \caption }
+      { \__pandoc_split:nN { \tabularnewline } \l__pandoc_caption_tl }
+    \tl_if_in:NnTF \l__pandoc_rows_tl { \endfirsthead }
+      {
+        \__pandoc_split:nN { \endfirsthead } \l__pandoc_head_tl
+        \__pandoc_split:nN { \endhead } \l_tmpa_tl
+      }
+      { \__pandoc_split:nN { \endhead } \l__pandoc_head_tl }
+    \__pandoc_split:nN { \endfoot } \l__pandoc_foot_tl
+    \__pandoc_split:nN { \endlastfoot } \l__pandoc_foot_tl
+  }
+\cs_new_protected:Npn \__pandoc_tabular:n #1
+  {
+    \small
+    \use:e
+      {
+        \exp_not:n { \begin{tabular}{#1} }
+        \exp_not:V \l__pandoc_head_tl
+        \exp_not:V \l__pandoc_rows_tl
+        \exp_not:V \l__pandoc_foot_tl
+        \exp_not:n { \end{tabular} }
+      }
+  }
+% Typeset without footnotes, only to learn the size.
+\cs_new_protected:Npn \__pandoc_measure:n #1
+  {
+    \hbox_set:Nn \l__pandoc_table_box
+      {
+        \RenewDocumentCommand \footnote { o +m } { }
+        \RenewDocumentCommand \footnotemark { o } { }
+        \cs_set_eq:NN \label \use_none:n
+        \__pandoc_tabular:n {#1}
+      }
+  }
+\cs_new_protected:Npn \__pandoc_fit:n #1
+  {
+    \dim_compare:nNnTF { \box_wd:N \l__pandoc_table_box } > { \linewidth + 1pt }
+      { \resizebox { \linewidth } { ! } { \__pandoc_tabular:n {#1} } }
+      { \__pandoc_tabular:n {#1} }
+  }
+\cs_new_protected:Npn \__pandoc_float:nnn #1#2#3
+  {
+    \begin{savenotes}
+    \begin{#1}[#2]
+      \centering
+      \l__pandoc_caption_tl
+      \__pandoc_measure:n {#3}
+      \__pandoc_fit:n {#3}
+    \end{#1}
+    \end{savenotes}
+  }
+% Pandoc sets column widths from the dashes in the note. If a cell is too wide for
+% its column, but every cell can fit on one line, make each column at least as wide
+% as its widest cell, and otherwise as its longest word. In two-column mode, a table up to 20% too wide shrinks to fit.
+\cs_new_protected:Npn \__pandoc_widths:
+  {
+    \int_compare:nNnT { \l__pandoc_columns_int } > { 0 }
+      {
+        \tl_if_in:NnF \l__pandoc_rows_tl { \multicolumn }
+          { \tl_if_in:NnF \l__pandoc_rows_tl { \begin } { \__pandoc_set_widths: } }
+      }
+  }
+\cs_new_protected:Npn \__pandoc_set_widths:
+  {
+    \dim_set:Nn \l__pandoc_free_dim
+      { \linewidth - \tabcolsep * \int_eval:n { 2 * \l__pandoc_columns_int - 2 } }
+    \__pandoc_read_widths:N \__pandoc_widen:nn
+    \seq_clear:N \l__pandoc_cell_widths_seq
+    \__pandoc_if_wide:T
+      {
+        \__pandoc_if_picture:NF \l__pandoc_rows_tl
+          {
+            \__pandoc_if_picture:NF \l__pandoc_head_tl
+              {
+                \seq_set_eq:NN \l__pandoc_cell_widths_seq \l__pandoc_widths_seq
+                \__pandoc_read_widths:N \__pandoc_widen_words:nn
+              }
+          }
+      }
+    \__pandoc_if_wide:F { \__pandoc_share: }
+  }
+% The width of a picture can depend on the column, so it has none of its own.
+\cs_new_protected:Npn \__pandoc_if_picture:NF #1#2
+  { \exp_args:NnV \regex_match:nnF { \c{includegraphics} } #1 {#2} }
+\prg_new_protected_conditional:Npnn \__pandoc_if_wide: { T , F }
+  {
+    \dim_compare:nNnTF { \l__pandoc_total_dim } > { \legacy_if:nTF { @twocolumn } { 1.2 } { 1 } \l__pandoc_free_dim }
+      { \prg_return_true: } { \prg_return_false: }
+  }
+% Measure the cells with #1, and the words of the header.
+\cs_new_protected:Npn \__pandoc_read_widths:N #1
+  {
+    \seq_clear:N \l__pandoc_widths_seq
+    \prg_replicate:nn { \l__pandoc_columns_int }
+      { \seq_put_right:Nn \l__pandoc_widths_seq { 0pt } }
+    \seq_set_split:NnV \l__pandoc_parts_seq { \\ } \l__pandoc_rows_tl
+    \seq_map_inline:Nn \l__pandoc_parts_seq
+      {
+        \seq_set_split:Nnn \l__pandoc_cells_seq { & } {##1}
+        \seq_clear:N \l_tmpa_seq
+        \seq_map_pairwise_function:NNN \l__pandoc_cells_seq \l__pandoc_widths_seq #1
+        % The part after the last row has no cells.
+        \int_compare:nNnT { \seq_count:N \l_tmpa_seq } = { \l__pandoc_columns_int }
+          { \seq_set_eq:NN \l__pandoc_widths_seq \l_tmpa_seq }
+      }
+    \tl_if_in:NnF \l__pandoc_head_tl { \multicolumn }
+      { \__pandoc_if_picture:NF \l__pandoc_head_tl { \__pandoc_read_header: } }
+    \dim_zero:N \l__pandoc_total_dim
+    \seq_map_inline:Nn \l__pandoc_widths_seq { \dim_add:Nn \l__pandoc_total_dim {##1} }
+  }
+\cs_new_protected:Npn \__pandoc_read_header:
+  {
+    \seq_set_split:NnV \l__pandoc_cells_seq { & } \l__pandoc_head_tl
+    \seq_clear:N \l_tmpa_seq
+    \seq_map_pairwise_function:NNN \l__pandoc_cells_seq \l__pandoc_widths_seq \__pandoc_widen_header:nn
+    \int_compare:nNnT { \seq_count:N \l_tmpa_seq } = { \l__pandoc_columns_int }
+      { \seq_set_eq:NN \l__pandoc_widths_seq \l_tmpa_seq }
+  }
+\cs_new_protected:Npn \__pandoc_measure_cell:
+  {
+    \legacy_if:nT { @twocolumn } { \small }
+    \RenewDocumentCommand \footnote { o +m } { }
+    \RenewDocumentCommand \footnotemark { o } { }
+    \cs_set_eq:NN \label \use_none:n
+  }
+\cs_new_protected:Npn \__pandoc_widen:nn #1#2
+  {
+    \hbox_set:Nn \l__pandoc_table_box { \__pandoc_measure_cell: #1 }
+    \seq_put_right:Ne \l_tmpa_seq
+      { \dim_max:nn {#2} { \dim_min:nn { 800pt } { \box_wd:N \l__pandoc_table_box + 1pt } } }
+  }
+% Typeset the cell in a column without width, and take the widest line.
+\cs_new_protected:Npn \__pandoc_widen_words:nn #1#2
+  {
+    \dim_gset:Nn \g_tmpa_dim {#2}
+    \vbox_set:Nn \l_tmpa_box
+      {
+        \__pandoc_measure_cell:
+        \tex_everypar:D { }
+        \dim_zero:N \tex_hsize:D
+        \dim_zero:N \linewidth
+        \raggedright
+        \dim_zero:N \tex_parindent:D
+        \dim_set_eq:NN \tex_hfuzz:D \c_max_dim
+        \int_set:Nn \tex_hyphenpenalty:D { 10000 }
+        \int_set:Nn \tex_exhyphenpenalty:D { 10000 }
+        \int_set:Nn \tex_binoppenalty:D { 10000 }
+        \int_set:Nn \tex_relpenalty:D { 10000 }
+        \mode_leave_vertical: #1 \tex_par:D % the package lineno changes \par
+        \box_set_to_last:N \l_tmpa_box
+        \bool_until_do:nn { \box_if_empty_p:N \l_tmpa_box }
+          {
+            \hbox_set:Nn \l_tmpa_box { \hbox_unpack_drop:N \l_tmpa_box }
+            \dim_gset:Nn \g_tmpa_dim
+              { \dim_max:nn { \g_tmpa_dim } { \dim_min:nn { 800pt } { \box_wd:N \l_tmpa_box + 1pt } } }
+            \tex_unskip:D \tex_unpenalty:D
+            \box_set_to_last:N \l_tmpa_box
+          }
+      }
+    \seq_put_right:Ne \l_tmpa_seq { \dim_use:N \g_tmpa_dim }
+  }
+% pandoc writes a cell of the header as \begin{minipage}[b]{\linewidth}\raggedright text \end{minipage}.
+\cs_new_protected:Npn \__pandoc_widen_header:nn #1#2
+  {
+    \regex_extract_once:nnNTF { \c{ragged(?:right|left)|centering} ([^\c{begin}]*?) \c{end} } {#1} \l__pandoc_parts_seq
+      { \exp_args:Ne \__pandoc_widen_words:nn { \seq_item:Nn \l__pandoc_parts_seq { 2 } } {#2} }
+      { \seq_put_right:Nn \l_tmpa_seq {#2} }
+  }
+% New width = widest cell + pandoc's share of the space that is left. If the cells do not fit
+% on one line: longest word + what the widest cell needs more, the smallest needs first.
+\cs_new_protected:Npn \__pandoc_share:
+  {
+    \regex_extract_all:nVN { \c{real} \cB. [^\cE.]* \cE. } \l__pandoc_spec_tl \l__pandoc_shares_seq
+    \bool_set_false:N \l_tmpa_bool
+    \seq_map_pairwise_function:NNN \l__pandoc_shares_seq \l__pandoc_widths_seq \__pandoc_check:nn
+    \seq_if_empty:NF \l__pandoc_cell_widths_seq
+      {
+        \seq_clear:N \l__pandoc_shares_seq
+        \seq_map_pairwise_function:NNN \l__pandoc_cell_widths_seq \l__pandoc_widths_seq \__pandoc_need:nn
+        \seq_set_eq:NN \l_tmpa_seq \l__pandoc_shares_seq
+        \seq_sort:Nn \l_tmpa_seq
+          { \dim_compare:nNnTF {##1} > {##2} { \sort_return_swapped: } { \sort_return_same: } }
+        \dim_set:Nn \l__pandoc_word_dim { \dim_max:nn { 1pt } { \l__pandoc_free_dim - \l__pandoc_total_dim } }
+        \int_set_eq:NN \l_tmpa_int \l__pandoc_columns_int
+        \seq_map_inline:Nn \l_tmpa_seq
+          {
+            \dim_set:Nn \l_tmpa_dim { \l__pandoc_word_dim / \l_tmpa_int }
+            \dim_compare:nNnT {##1} > { \l_tmpa_dim } { \seq_map_break: }
+            \dim_sub:Nn \l__pandoc_word_dim {##1}
+            \int_decr:N \l_tmpa_int
+          }
+        \seq_set_map_e:NNn \l__pandoc_shares_seq \l__pandoc_shares_seq
+          {
+            { }
+            {
+              \fp_eval:n
+                {
+                  min ( \dim_to_fp:n {##1}, \dim_to_fp:n { \l_tmpa_dim } )
+                  / max ( 1, \dim_to_fp:n { \l__pandoc_free_dim - \l__pandoc_total_dim } )
+                }
+            }
+          }
+      }
+    \bool_if:NT \l_tmpa_bool
+      { \seq_map_pairwise_function:NNN \l__pandoc_shares_seq \l__pandoc_widths_seq \__pandoc_share:nn }
+    \regex_replace_all:nnN { \c{pandocreal} } { \c{real} } \l__pandoc_spec_tl
+  }
+\cs_new_protected:Npn \__pandoc_need:nn #1#2
+  { \seq_put_right:Ne \l__pandoc_shares_seq { \dim_eval:n { #1 - #2 } } }
+\cs_new_protected:Npn \__pandoc_check:nn #1#2
+  {
+    \dim_compare:nNnT {#2} > { \use_ii:nn #1 \l__pandoc_free_dim }
+      { \bool_set_true:N \l_tmpa_bool }
+  }
+\cs_new_protected:Npn \__pandoc_share:nn #1#2
+  {
+    \tl_set:Ne \l__pandoc_share_tl
+      {
+        \fp_eval:n
+          {
+            trunc
+              (
+                ( \dim_to_fp:n {#2} + \use_ii:nn #1
+                  * \dim_to_fp:n { \dim_max:nn { 0pt } { \l__pandoc_free_dim - \l__pandoc_total_dim } } )
+                / \dim_to_fp:n { \l__pandoc_free_dim } , 4
+              )
+          }
+      }
+    \regex_replace_once:nnN { \c{real} \cB. [^\cE.]* \cE. }
+      { \c{pandocreal} \cB\{ \u{l__pandoc_share_tl} \cE\} } \l__pandoc_spec_tl
+  }
+\cs_new_protected:Npn \__pandoc_measured:nnN #1#2#3
+  {
+    \__pandoc_parse:n {#2}
+    \regex_count:nnN { \c{real} } {#1} \l__pandoc_columns_int
+    \tl_set:Nn \l__pandoc_spec_tl {#1}
+    \__pandoc_widths:
+    \exp_args:NV #3 \l__pandoc_spec_tl {#2}
+  }
+\cs_new_protected:Npn \__pandoc_place:nn #1#2
+  {
+    \__pandoc_measure:n {#1}
+    \bool_lazy_or:nnTF
+      { \mode_if_inner_p: }
+      { \cs_if_exist_p:N \@captype }
+      { \__pandoc_fit:n {#1} }
+      {
+        \legacy_if:nT { @noskipsec } { \mbox{} \par } % keep a run-in heading above the table
+        \dim_compare:nNnTF
+          { \box_ht_plus_dp:N \l__pandoc_table_box } > { 0.9\textheight }
+          { \onecolumn \__pandoc_longtable:nn {#1} {#2} \twocolumn }
+          {
+            \bool_lazy_or:nnTF
+              { \dim_compare_p:nNn { \box_wd:N \l__pandoc_table_box } > { 1.2\linewidth } }
+              { \int_compare_p:nNn { \l__pandoc_columns_int } > { 4 } }
+              { \__pandoc_float:nnn { table* } { tbp } {#1} }
+              {
+                \tl_if_empty:NTF \l__pandoc_caption_tl
+                  {
+                    \par \addvspace { \medskipamount }
+                    \begin{savenotes}
+                    \noindent \makebox [ \linewidth ] [ c ] { \__pandoc_fit:n {#1} }
+                    \end{savenotes}
+                    \par \addvspace { \medskipamount }
+                  }
+                  { \__pandoc_float:nnn { table } { htbp } {#1} }
+              }
+          }
+      }
+  }
+% Tables without a caption must not use up a table number.
+\cs_new_protected:Npn \__pandoc_longtable:nn #1#2
+  {
+    \tl_if_in:nnF {#2} { \caption } { \cs_set:Npn \LTcaptype { none } }
+    \begin{pandoc@longtable}[]{#1}#2\end{pandoc@longtable}
+  }
+\NewDocumentEnvironment { pandoctable } { O{} m +b }
+  {
+    \legacy_if:nTF { @twocolumn }
+      { \__pandoc_measured:nnN {#2} {#3} \__pandoc_place:nn }
+      { \__pandoc_measured:nnN {#2} {#3} \__pandoc_longtable:nn }
+  }
+  { }
+% Code blocks cannot be part of an argument. So read the table as plain text, keep
+% each code block aside, and leave \pandoccode{number} in its place.
+\str_new:N \g__pandoc_source_str
+\tl_new:N \l__pandoc_body_tl
+\int_new:N \g__pandoc_code_int
+\seq_new:N \l__pandoc_blocks_seq
+\cs_new_protected:Npn \__pandoc_replay:n #1
+  { \group_begin: \tex_newlinechar:D = 13 \scan_stop: \exp_after:wN \group_end: \tex_scantokens:D {#1} }
+\cs_generate_variant:Nn \__pandoc_replay:n { e }
+\NewDocumentCommand \pandoccode { m }
+  { \__pandoc_replay:e { \str_use:c { g__pandoc_code_#1_str } } }
+% Take the code environments in the order they appear: code can show the name of another one.
+\str_const:Ne \c__pandoc_begin_str { \c_backslash_str begin \c_left_brace_str }
+\str_new:N \l__pandoc_env_str
+\str_new:N \l__pandoc_code_str
+\cs_generate_variant:Nn \seq_set_split_keep_spaces:Nnn { NVV , NVn }
+\cs_new_protected:Npn \__pandoc_keep_code:
+  {
+    \str_clear:N \l__pandoc_env_str
+    \seq_set_split_keep_spaces:NVV \l__pandoc_blocks_seq \c__pandoc_begin_str \g__pandoc_source_str
+    \seq_pop_left:NN \l__pandoc_blocks_seq \l_tmpa_tl
+    \tl_build_begin:N \l_tmpb_tl
+    \tl_build_put_right:Ne \l_tmpb_tl { \l_tmpa_tl }
+    \seq_map_inline:Nn \l__pandoc_blocks_seq
+      {
+        \str_if_empty:NTF \l__pandoc_env_str
+          { \__pandoc_keep_begin:w ##1 \q_stop }
+          { \exp_args:NV \__pandoc_keep_end:nn \c__pandoc_begin_str {##1} }
+      }
+    \tl_build_end:N \l_tmpb_tl
+  }
+\use:e
+  { \cs_new_protected:Npn \exp_not:N \__pandoc_keep_begin:w #1 \c_right_brace_str #2 \exp_not:N \q_stop }
+  {
+    \str_case:nnTF {#1} { { Shaded } { } { verbatim } { } { Verbatim } { } { lstlisting } { } }
+      {
+        \str_set:Nn \l__pandoc_env_str {#1}
+        \str_clear:N \l__pandoc_code_str
+        \exp_args:Ne \__pandoc_keep_end:nn { \c__pandoc_begin_str #1 \c_right_brace_str } {#2}
+      }
+      { \tl_build_put_right:Ne \l_tmpb_tl { \c__pandoc_begin_str #1 \c_right_brace_str \tl_to_str:n {#2} } }
+  }
+\cs_new_protected:Npn \__pandoc_keep_end:nn #1#2
+  {
+    \str_set:Ne \l_tmpa_str { \c_backslash_str end \c_left_brace_str \l__pandoc_env_str \c_right_brace_str }
+    \seq_set_split_keep_spaces:NVn \l_tmpa_seq \l_tmpa_str {#1#2}
+    \seq_pop_left:NN \l_tmpa_seq \l_tmpa_tl
+    \str_put_right:NV \l__pandoc_code_str \l_tmpa_tl
+    \seq_if_empty:NF \l_tmpa_seq
+      {
+        \int_gincr:N \g__pandoc_code_int
+        \str_gset:ce { g__pandoc_code_ \int_use:N \g__pandoc_code_int _str } { \l__pandoc_code_str \l_tmpa_str }
+        \str_clear:N \l__pandoc_env_str
+        \tl_build_put_right:Ne \l_tmpb_tl
+          {
+            \iow_char:N \\pandoccode \iow_char:N \{ \int_use:N \g__pandoc_code_int \iow_char:N \}
+            \exp_args:NNV \seq_use:Nn \l_tmpa_seq \l_tmpa_str
+          }
+      }
+  }
+% In a table, an & in a link address would start a new cell.
+\cs_generate_variant:Nn \tl_build_put_right:Nn { Ne }
+\cs_new_protected:Npn \__pandoc_escape_links:
+  {
+    \use:e
+      {
+        \seq_set_split_keep_spaces:NnV \exp_not:N \l__pandoc_blocks_seq
+          { \c_backslash_str \tl_to_str:n { href } \c_left_brace_str }
+      }
+      \g__pandoc_source_str
+    \seq_pop_left:NN \l__pandoc_blocks_seq \l_tmpa_tl
+    \tl_build_begin:N \l_tmpb_tl
+    \tl_build_put_right:Ne \l_tmpb_tl { \l_tmpa_tl }
+    \seq_map_inline:Nn \l__pandoc_blocks_seq { \__pandoc_escape_link:w ##1 \q_stop }
+    \tl_build_end:N \l_tmpb_tl
+    \str_gset:NV \g__pandoc_source_str \l_tmpb_tl
+  }
+\use:e
+  { \cs_new_protected:Npn \exp_not:N \__pandoc_escape_link:w #1 \c_right_brace_str #2 \exp_not:N \q_stop }
+  {
+    \str_set:Nn \l_tmpa_str {#1}
+    \str_replace_all:Nnn \l_tmpa_str { \& } { & }
+    \str_replace_all:Nnn \l_tmpa_str { & } { \& }
+    \tl_build_put_right:Ne \l_tmpb_tl
+      { \c_backslash_str \tl_to_str:n { href } \c_left_brace_str \l_tmpa_str \c_right_brace_str \tl_to_str:n {#2} }
+  }
+\use:e
+  {
+    \cs_new_protected:Npn \exp_not:N \__pandoc_read:w
+      #1 \c_backslash_str end \c_left_brace_str longtable \c_right_brace_str
+  }
+  {
+    \str_gput_right:Nn \g__pandoc_source_str {#1}
+    \__pandoc_keep_code:
+    \str_if_empty:NTF \l__pandoc_env_str
+      {
+        \str_gset:NV \g__pandoc_source_str \l_tmpb_tl
+        \group_end:
+        \__pandoc_table:
+      }
+      { % An \end{longtable} inside a code block does not end the table.
+        \str_gput_right:Ne \g__pandoc_source_str { \iow_char:N \\end \iow_char:N \{ longtable \iow_char:N \} }
+        \__pandoc_read:w
+      }
+  }
+\cs_new_protected:Npn \__pandoc_table:
+  {
+    \__pandoc_escape_links:
+    \__pandoc_replay:e
+      {
+        \iow_char:N \\begin{pandoctable}[]{ \tl_to_str:N \l__pandoc_spec_tl }
+        \str_use:N \g__pandoc_source_str
+        \iow_char:N \\end{pandoctable} \iow_char:N \\end{longtable} \iow_char:N \\relax
+      }
+  }
+% The same for a table that is part of an argument already, for example a footnote.
+\cs_new_protected:Npn \__pandoc_take:w #1 \end#2
+  {
+    \tl_put_right:Nn \l__pandoc_body_tl {#1}
+    \str_if_eq:nnTF {#2} { longtable }
+      { \use:e { \exp_not:n { \begin{pandoctable}[] } { \exp_not:V \l__pandoc_spec_tl } \exp_not:V \l__pandoc_body_tl \exp_not:n { \end{pandoctable} \end{longtable} } } }
+      { \tl_put_right:Nn \l__pandoc_body_tl { \end{#2} } \__pandoc_take:w }
+  }
+\RenewDocumentEnvironment { longtable } { O{} m }
+  {
+    \tl_set:Nn \l__pandoc_spec_tl {#2}
+    \group_begin:
+    \cs_set_eq:NN \do \char_set_catcode_other:N
+    \dospecials
+    \char_set_catcode_space:n { 32 }
+    \peek_remove_spaces:n
+      {
+        \peek_catcode:NTF \c_catcode_other_token
+          {
+            \char_set_catcode_other:n { 32 }
+            \char_set_catcode_other:n { 13 }
+            \char_set_catcode_other:n { 9 }
+            \str_gclear:N \g__pandoc_source_str
+            \__pandoc_read:w
+          }
+          { \group_end: \__pandoc_take:w }
+      }
+  }
+  { }
+\ExplSyntaxOff
+\makeatother
+$endif$
+$if(csl-refs)$
+
+% Citations made by citeproc. These do not touch \cite or \bibitem outside the
+% reference list, so they also work next to natbib.
+\makeatletter
+\newcommand\citeproctext{}
+\newcommand\citeproc[2]{%
+  \@ifundefined{hyper@link}{#2}{\hyper@link{cite}{cite.#1}{#2}}}
+\newcommand\pandoc@bibitem[2][]{%
+  \item[]\@ifundefined{hyper@link}{}%
+    {\raisebox{\baselineskip}[0pt][0pt]{\hypertarget{cite.#2}{}}}\ignorespaces}
 \newlength{\cslhangindent}
 \setlength{\cslhangindent}{1.5em}
 \newlength{\csllabelwidth}
-\setlength{\csllabelwidth}{3em}
-\newenvironment{CSLReferences}[2] % #1 hanging-indent, #2 entry-spacing
-{\begin{list}{}{%
-	\setlength{\itemindent}{0pt}
-	\setlength{\leftmargin}{0pt}
-	\setlength{\parsep}{0pt}
-	% turn on hanging indent if param 1 is 1
-	\ifodd #1
-	\setlength{\leftmargin}{\cslhangindent}
-	\setlength{\itemindent}{-1\cslhangindent}
-	\fi
-	% set entry spacing
-	\setlength{\itemsep}{#2\baselineskip}}}
-{\end{list}}
-\usepackage{calc}
+\newenvironment{CSLReferences}[2]% #1 hanging indent, #2 entry spacing
+ {\let\bibitem\pandoc@bibitem
+  \settowidth{\csllabelwidth}{[000]\ }%
+  \begin{list}{}{%
+    \setlength{\labelwidth}{0pt}\setlength{\labelsep}{0pt}%
+    \setlength{\itemindent}{0pt}\setlength{\leftmargin}{0pt}%
+    \setlength{\parsep}{0pt}%
+    \ifodd #1
+      \setlength{\leftmargin}{\cslhangindent}%
+      \setlength{\itemindent}{-\cslhangindent}%
+    \fi
+    \setlength{\itemsep}{#2\baselineskip plus 1pt}}\sloppy}
+ {\end{list}}
 \newcommand{\CSLBlock}[1]{\hfill\break\parbox[t]{\linewidth}{\strut\ignorespaces#1\strut}}
-\newcommand{\CSLLeftMargin}[1]{\parbox[t]{\csllabelwidth}{\strut#1\strut}}
-\newcommand{\CSLRightInline}[1]{\parbox[t]{\linewidth - \csllabelwidth}{\strut#1\strut}}
+% Hang the entry on its number, but let it break across columns and pages.
+\newcommand{\CSLLeftMargin}[1]{\leavevmode
+  \parshape 2 \@totalleftmargin \linewidth
+    \dimexpr\@totalleftmargin+\csllabelwidth\relax \dimexpr\linewidth-\csllabelwidth\relax
+  \makebox[\csllabelwidth][l]{\ignorespaces#1\unskip}}
+\newcommand{\CSLRightInline}[1]{\ignorespaces#1\par}
 \newcommand{\CSLIndent}[1]{\hspace{\cslhangindent}#1}
+\makeatother
+$else$
+% A citation that nothing in the bibliography matches.
+\newcommand\citeproc[2]{#2}
 $endif$
-\providecommand{\tightlist}{%
-  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
-\title{$title$}
+$if(verbatim-in-note)$
 
+% Allow code blocks in footnotes. hyperref, which is loaded later, changes footnotes too.
+\usepackage{fancyvrb}
+\AtBeginDocument{\VerbatimFootnotes}
+$endif$
+% Notes to the authors. Most styles lose or repeat a \footnote in the title, so print a symbol
+% there and the text after the title. The affiliations have numbers.
+\makeatletter
+\MakeRobust\footnote % some classes write the names to a file
+\newcounter{pandocnote}
+\newcommand{\pandocauthornotes}{}
+\newcommand{\pandocnotemark}[1]{\ensuremath{\ifcase#1\or\dagger\or\ddagger\or\mathsection\or\mathparagraph
+  \or\dagger\dagger\or\ddagger\ddagger\or\mathsection\mathsection\or\mathparagraph\mathparagraph\else#1\fi}}
+\newcommand{\pandocnotetext}[2]{{\def\thefootnote{\pandocnotemark{#1}}\footnotetext[#1]{#2}}}
+\newcommand{\pandocaddnote}[2]{\g@addto@macro\pandocauthornotes{\pandocnotetext{#1}{#2}}}
+\NewDocumentCommand{\pandocnote}{m}{%
+  \@ifundefined{pandocnote@\detokenize{#1}}{%
+    \stepcounter{pandocnote}%
+    \expandafter\xdef\csname pandocnote@\detokenize{#1}\endcsname{\arabic{pandocnote}}%
+    \expandafter\pandocaddnote\expandafter{\number\value{pandocnote}}{#1}}{}%
+  \textsuperscript{\pandocnotemark{\csname pandocnote@\detokenize{#1}\endcsname}}}
+\NewDocumentCommand{\pandocname}{m}{{\let\footnote\pandocnote#1}}
+\NewDocumentCommand{\pandocplainname}{m}{{\let\footnote\@gobble\let\pandocname\@firstofone#1}}
+\newcommand{\pandocpdfnames}{\pdfstringdefDisableCommands{%
+  \let\footnote\@gobble\let\pandocname\@firstofone\let\pandocplainname\@firstofone}}
+\IfPackageLoadedTF{hyperref}{\pandocpdfnames}{\AddToHook{package/hyperref/after}{\pandocpdfnames}}
+\makeatother
+%% ---- end of pandoc support ---------------------------------------------------
 
-% Iterate through the authors except last to add \And. 
+$for(header-includes)$
+$header-includes$
+$endfor$
+\usepackage{xurl}
+\usepackage{hyperref}
+\urlstyle{same}
+\definecolor{pandoclink}{rgb}{0,0,0.5}
+\hypersetup{
+$if(title-meta)$
+  pdftitle={$title-meta$},
+$endif$
+$if(submission)$
+  pdfauthor={},
+$else$
+  pdfauthor={$for(authors)$$if(authors.name)$$authors.name$$else$$authors$$endif$$sep$, $endfor$$if(authors)$$else$$author-meta$$endif$},
+$endif$
+$if(keywords)$
+  pdfkeywords={$for(keywords)$$keywords$$sep$, $endfor$},
+$endif$
+  colorlinks=true,allcolors=pandoclink}
 
+% Wrap long affiliation lines so that author blocks fit next to each other.
+\newlength{\pandocblockwidth}
+\setlength{\pandocblockwidth}{0.46\textwidth}
+\newlength{\pandoclinewidth}
+\newcommand{\pandocline}[1]{%
+  \settowidth{\pandoclinewidth}{#1}%
+  \ifdim\pandoclinewidth>\pandocblockwidth
+    \begin{minipage}[t]{\pandocblockwidth}\centering\strut#1\strut\end{minipage}%
+  \else#1\fi}
+
+\title{$if(title)$$title$$else$Set the title in the note's properties$endif$}
 \author{%
-$for(authors/allbutlast)$
-  $authors.name$\\$authors.affiliation$\\$authors.institution$\\$authors.email$\\$authors.address$ \And
+$if(authors)$
+$for(authors)$
+  \pandocname{$if(authors.name)$$authors.name$$else$$authors$$endif$}$if(authors.affiliation)$\\
+  \pandocline{$authors.affiliation$}$endif$$if(authors.institution)$\\
+  \pandocline{$authors.institution$}$endif$$if(authors.address)$\\
+  \pandocline{$authors.address$}$endif$$if(authors.email)$\\
+  \texttt{$authors.email$}$endif$$sep$ \And
 $endfor$
-$for(authors/last)$
-  $authors.name$\\$authors.affiliation$\\$authors.institution$\\$authors.email$\\$authors.address$
+$else$
+$for(author)$
+  \pandocname{$if(author.name)$$author.name$$else$$author$$endif$}$if(author.affiliation)$\\
+  \pandocline{$author.affiliation$}$endif$$if(author.institution)$\\
+  \pandocline{$author.institution$}$endif$$if(author.address)$\\
+  \pandocline{$author.address$}$endif$$if(author.email)$\\
+  \texttt{$author.email$}$endif$$sep$ \And
 $endfor$
+$endif$
 }
-
-% \author{%
-%   David S.~Hippocampus \\
-%   Department of Computer Science\\
-%   Cranberry-Lemon University\\
-%   Pittsburgh, PA 15213 \\
-%   \texttt{hippo@cs.cranberry-lemon.edu} \\
-%   % examples of more authors
-%   % \And
-%   % Coauthor \\
-%   % Affiliation \\
-%   % Address \\
-%   % \texttt{email} \\
-%   % \AND
-%   % Coauthor \\
-%   % Affiliation \\
-%   % Address \\
-%   % \texttt{email} \\
-%   % \And
-%   % Coauthor \\
-%   % Affiliation \\
-%   % Address \\
-%   % \texttt{email} \\
-%   % \And
-%   % Coauthor \\
-%   % Affiliation \\
-%   % Address \\
-%   % \texttt{email} \\
-% }
-
 
 \begin{document}
 
-
 \maketitle
+\pandocauthornotes
 
-
+$if(abstract)$
 \begin{abstract}
-  $if(abstract)$
-  $abstract$
-  $else$
-  Add your abstract at the beginning of your markdown file like this 
-  \begin{verbatim}
-  --- 
-  title: "Your Title" 
-  abstract: "your abstract here"
-  authors:
-  - name: Leonardo V. Castorina
-    affiliation: School of Informatics
-    institution: University of Edinburgh
-    email: justanemail@domain.ext
-    address: Edinburgh
-  - name: Coauthor
-    affiliation: Affiliation
-    institution: Institution
-    email: coauthor@example.com
-    address: Address
-  ---
-  \end{verbatim}
-  This is called YAML frontmatter. If you set your abstract correctly you should not see this message.
-  $endif$
+$abstract$
 \end{abstract}
+$endif$
 
+$for(include-before)$
+$include-before$
 
+$endfor$
 $body$
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+$if(natbib)$
+$if(bibliography)$
+\bibliographystyle{$if(biblio-style)$$biblio-style$$else$plainnat$endif$}
+\bibliography{$for(bibliography)$$bibliography$$sep$,$endfor$}
 
+$endif$
+$endif$
+$for(include-after)$
+$include-after$
 
+$endfor$
 \end{document}

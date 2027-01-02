@@ -3,7 +3,7 @@ import { insert } from 'solid-js/web';
 
 const ProgressBar = (props: { message: string, ref: HTMLDivElement }) => {
     return <>
-        <div ref={props.ref} class="progress-bar">
+        <div ref={props.ref} class="progress-bar ex-progress">
             <div class="progress-bar-message u-center-text">{props.message}</div>
             <div class="progress-bar-indicator">
                 <div class="progress-bar-line"></div>

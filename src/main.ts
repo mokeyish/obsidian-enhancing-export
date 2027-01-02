@@ -1,9 +1,22 @@
 import { App, Menu, Plugin, PluginManifest, TFile, Notice, debounce } from 'obsidian';
-import { UniversalExportPluginSettings, ExportSetting, DEFAULT_SETTINGS, DEFAULT_ENV } from './settings';
+import {
+  UniversalExportPluginSettings,
+  ExportSetting,
+  DEFAULT_SETTINGS,
+  DEFAULT_ENV,
+  finalizeOptionsMeta,
+  isTypst,
+  templateKey,
+} from './settings';
 // import { ExportSettingTab, ExportDialog } from './ui/legacy';
 import { ExportSettingTab, ExportDialog } from './ui';
+import { showStartPaper } from './ui/StartPaperDialog';
+import { createDefaultObject, DropDownMeta, PropertyGridMeta } from './ui/components/PropertyGrid';
+import { getUserTemplateDir, templateName } from './templates';
+import { PaperContext, paperArguments, startValues, previousValues } from './paper';
 import { exportToOo } from './exporto0o';
 import { getPlatformValue, PlatformKey } from './utils';
+import { deleteLatexFolders } from './pandoc';
 import lang, { Lang } from './lang';
 import path from 'path';
 import resources from './resources';
@@ -21,6 +34,8 @@ export default class UniversalExportPlugin extends Plugin {
 
   async onload() {
     await this.releaseResources();
+    this.register(deleteLatexFolders);
+    this.registerEvent(this.app.workspace.on('quit', deleteLatexFolders));
 
     await this.loadSettings();
     const { lang } = this;
@@ -50,7 +65,21 @@ export default class UniversalExportPlugin extends Plugin {
           if (this.settings.lastExportType && this.settings.lastExportDirectory) {
             const setting = this.settings.items.find(s => s.name === this.settings.lastExportType);
             if (setting) {
-              await exportToOo(this, file, getPlatformValue(this.settings.lastExportDirectory), undefined, setting);
+              const options = createDefaultObject(this.getOptionsMeta(setting));
+              const key = templateKey(setting);
+              if (key) {
+                const name = templateName(options[key] as string);
+                const context = this.getPaperContext(setting, file);
+                const values = {
+                  ...startValues(name, context.note, this.settings.paperOptions),
+                  ...previousValues(name, file.path, context.note, this.settings),
+                };
+                options.paperArguments = paperArguments(name, values, context);
+              }
+              const { defaultExportDirectoryMode: mode, lastExportDirectory } = this.settings;
+              const noteDir = path.join(this.app.vault.adapter.getBasePath(), path.dirname(file.path));
+              const dir = mode === 'Same' ? noteDir : getPlatformValue(lastExportDirectory);
+              await exportToOo(this, file, dir, undefined, setting, undefined, options);
               return;
             }
           }
@@ -59,6 +88,13 @@ export default class UniversalExportPlugin extends Plugin {
           new Notice(lang.pleaseOpenFile, 2000);
         }
       },
+    });
+
+    this.addCommand({
+      id: 'obsidian-enhancing-export:start-paper',
+      name: lang.startPaper,
+      icon: 'file-plus',
+      callback: () => showStartPaper(this),
     });
 
     this.registerEvent(
@@ -81,6 +117,44 @@ export default class UniversalExportPlugin extends Plugin {
     if (import.meta.env.DEV) {
       window.hmr && window.hmr(this);
     }
+  }
+
+  /** Return the options menu of an export type, preset to the options of its last export. */
+  public getOptionsMeta(setting: ExportSetting): PropertyGridMeta {
+    const includedDir = `${this.app.vault.adapter.getBasePath()}/${this.manifest.dir}/textemplate`;
+    return finalizeOptionsMeta(setting.optionsMeta, includedDir, getUserTemplateDir(), this.settings.lastExportOptions?.[setting.name]);
+  }
+
+  /** Preset the export dialog to a template, with the PDF type of the last export if that has the template. */
+  public async presetTemplate(name: string): Promise<void> {
+    const { items, lastPdfType, lastExportOptions } = this.settings;
+    const find = (setting: ExportSetting) => {
+      const menu = this.getOptionsMeta(setting)[templateKey(setting)] as DropDownMeta | undefined;
+      return menu?.options.find(o => templateName(o.value) === name)?.value;
+    };
+    const setting = [...items.filter(s => s.name === lastPdfType), ...items.filter(isTypst), ...items].find(find);
+    if (!setting) {
+      return; // The user removed every export type with templates.
+    }
+    this.settings.lastExportType = this.settings.lastPdfType = setting.name;
+    this.settings.lastExportOptions = { ...lastExportOptions, [setting.name]: { [templateKey(setting)]: find(setting) } };
+    this.settings.lastVersion = this.settings.lastChanges = undefined;
+    await this.saveSettings();
+  }
+
+  /** Return what the template options of an export depend on. */
+  public getPaperContext(setting: ExportSetting, file: TFile, extraArguments = ''): PaperContext {
+    const vaultDir = this.app.vault.adapter.getBasePath();
+    return {
+      note: this.app.metadataCache.getCache(file.path)?.frontmatter ?? {},
+      typst: isTypst(setting),
+      otherArguments: setting.type === 'pandoc' ? [setting.arguments, setting.customArguments, extraArguments].join(' ') : '',
+      dirs: [vaultDir, path.join(vaultDir, path.dirname(file.path))],
+      findLink: link => {
+        const found = this.app.metadataCache.getFirstLinkpathDest(link, file.path);
+        return found ? path.join(vaultDir, found.path) : undefined;
+      },
+    };
   }
 
   public async resetSettings(): Promise<void> {
@@ -140,13 +214,11 @@ export default class UniversalExportPlugin extends Plugin {
 
   async releaseResources(): Promise<void> {
     const { adapter } = this.app.vault;
-    for (const [dir, res] of resources) {
-      const resDir = path.join(this.manifest.dir, dir);
-      await adapter.mkdir(resDir);
-      for (const [fileName, bytes] of res) {
-        const filePath = path.join(resDir, fileName);
-        await adapter.writeBinary(filePath, bytes);
-      }
+    for (const dir of new Set(resources.map(([dir]) => dir))) {
+      await adapter.mkdir(path.join(this.manifest.dir, dir));
+    }
+    for (const [dir, name, text] of resources) {
+      await adapter.write(path.join(this.manifest.dir, dir, name), text);
     }
     resources.length = 0;
   }

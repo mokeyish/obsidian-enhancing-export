@@ -65,7 +65,10 @@ export const ExtraButton = (props: { icon?: string, onClick?: () => void, toolti
     class="setting-editor-extra-setting-button"
     classList={{ 'clickable-icon': props.icon && !!props.onClick }}
     aria-label={props.tooltip}
+    role="button"
+    tabindex={0}
     onClick={props.onClick}
+    onKeyDown={e => ['Enter', ' '].includes(e.key) && props.onClick?.()}
   />;
 };
 
@@ -115,10 +118,27 @@ export const DropDown = (props: {
   onChange?: (value: string, index: number) => void
 }) => {
   return <>
-    <select class="dropdown" onChange={(e) => props.onChange?.(e.target.value, e.target.selectedIndex)} autofocus={true}>
+    <select class="dropdown" onChange={(e) => props.onChange?.(props.options[e.target.selectedIndex].value, e.target.selectedIndex)} autofocus={true}>
       <For each={props.options}>
         {(item) => <option value={item.value} selected={item.value === props.selected}>{item.name ?? item.value}</option>}
       </For>
     </select>
   </>;
+};
+
+/** A row of buttons, of which one is selected. */
+export const Segmented = (props: {
+  options: { name: string, disabled?: boolean }[],
+  selected: number,
+  onChange?: (index: number) => void
+}) => {
+  return <div class="ex-segmented">
+    <For each={props.options}>
+      {(item, i) => <button
+        aria-pressed={i() === props.selected}
+        disabled={item.disabled}
+        onClick={() => props.onChange?.(i())}
+      >{item.name}</button>}
+    </For>
+  </div>;
 };
