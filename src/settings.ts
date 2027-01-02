@@ -1,5 +1,5 @@
 import export_templates from './export_templates';
-import { setPlatformValue, PlatformValue, renderTemplate, getPlatformValue } from './utils';
+import { setPlatformValue, PlatformKey, PlatformValue, renderTemplate, getPlatformValue } from './utils';
 import type { PropertyGridMeta } from './ui/components/PropertyGrid';
 
 /*
@@ -46,6 +46,7 @@ export interface UniversalExportPluginSettings {
   customDefaultExportDirectory?: PlatformValue<string>;
   env: PlatformValue<Record<string, string>>;
   items: ExportSetting[];
+  removedItems?: string[]; // names of the default items that the user removed
 
   openExportedFile?: boolean; // open exported file after export
   openExportedFileLocation?: boolean; // open exported file location after export
@@ -142,6 +143,57 @@ export const DEFAULT_SETTINGS: UniversalExportPluginSettings = {
   env: DEFAULT_ENV,
   showExportProgressBar: true,
 };
+
+/** Complete the saved settings with the defaults, also with the formats of a newer version. */
+export function completeSettings(saved?: Partial<UniversalExportPluginSettings>): UniversalExportPluginSettings {
+  // A copy, because the settings tab changes these objects, and `reduceSettings` compares with the defaults.
+  const defaults: UniversalExportPluginSettings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  const settings = Object.assign({}, defaults, saved);
+  settings.items.forEach(v => {
+    Object.assign(v, Object.assign({}, defaults.items.find(o => o.name === v.name) ?? {}, v));
+  });
+  for (const item of defaults.items) {
+    if (!settings.removedItems?.includes(item.name) && settings.items.every(o => o.name !== item.name)) {
+      settings.items.push(item);
+    }
+  }
+  return settings;
+}
+
+/** Return the settings to save, without the values that equal a default. */
+export function reduceSettings(full: UniversalExportPluginSettings): UniversalExportPluginSettings {
+  const settings: UniversalExportPluginSettings = JSON.parse(JSON.stringify(full));
+  settings.removedItems = DEFAULT_SETTINGS.items.map(o => o.name).filter(name => settings.items.every(o => o.name !== name));
+  settings.items.forEach(v => {
+    const def = DEFAULT_SETTINGS.items.find(o => o.name === v.name);
+    if (def) {
+      Object.keys(v).forEach((k: keyof ExportSetting) => {
+        if (k !== 'name' && JSON.stringify(v[k]) === JSON.stringify(def[k])) {
+          delete v[k];
+        }
+      });
+    }
+  });
+  if (settings.env) {
+    for (const platform of Object.keys(settings.env) as PlatformKey[]) {
+      const env = settings.env[platform];
+      if (JSON.stringify(env) === JSON.stringify(DEFAULT_ENV[platform])) {
+        delete settings.env[platform];
+        continue;
+      }
+      const refEnv = getPlatformValue(DEFAULT_ENV, platform);
+      for (const [name, value] of Object.entries(env)) {
+        if (value === refEnv[name]) {
+          delete env[name];
+        }
+      }
+      if (Object.keys(env).length === 0) {
+        delete settings.env[platform];
+      }
+    }
+  }
+  return settings;
+}
 
 export function extractDefaultExtension(s: ExportSetting): string {
   if (s.type === 'pandoc') {

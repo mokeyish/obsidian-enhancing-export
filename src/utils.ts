@@ -32,6 +32,10 @@ export function getPlatformValue<T>(obj: PlatformValue<T>, platform?: PlatformKe
   return val ?? all;
 }
 
+/** Return pandoc's name for the format of a note. In Obsidian, a heading, a list or a quote needs no empty line above it. */
+export const sourceFormat = (markdownLinks: boolean): string =>
+  `markdown${markdownLinks ? '' : '+wikilinks_title_after_pipe'}+lists_without_preceding_blankline-blank_before_header-blank_before_blockquote`;
+
 // eslint-disable-next-line
 export function strTpl(strings: TemplateStringsArray, ...keys: number[]): (...values: any[]) => string {
   return function (...values) {

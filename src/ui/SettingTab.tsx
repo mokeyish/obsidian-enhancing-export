@@ -298,7 +298,7 @@ const SettingTab = (props: { lang: Lang, plugin: UniversalExportPlugin, ownerDoc
       <ExtraButton
         icon="trash"
         tooltip={lang.settingTab.remove}
-        onClick={() => batch(() => {
+        onClick={() => settings.items.some(n => n.name !== currentEditCommandTemplate()?.name) && batch(() => {
           setSettings('items', (items) => items.filter(n => n.name !== currentEditCommandTemplate()?.name));
           setSettings('lastEditName', settings.items.first()?.name);
         })} />
